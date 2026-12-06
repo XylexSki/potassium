@@ -1,0 +1,12 @@
+{
+  "name": "potassium",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Potassium: static site + Scramjet proxy server",
+  "scripts": { "start": "node server.js" },
+  "dependencies": {
+    "@mercuryworkshop/proxy-bootstrap": "latest",
+    "express": "^4.19.2"
+  }
+}
