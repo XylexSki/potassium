@@ -4,9 +4,17 @@
   "private": true,
   "type": "module",
   "description": "Potassium: static site + Scramjet proxy server",
-  "scripts": { "start": "node server.js" },
+  "scripts": {
+    "start": "node server.js",
+    "fetch:webblox": "node scripts/fetch-webblox.mjs",
+    "build": "npm install && node scripts/fetch-webblox.mjs"
+  },
   "dependencies": {
-    "@mercuryworkshop/proxy-bootstrap": "latest",
+    "@mercuryworkshop/epoxy-transport": "3.0.1",
+    "@mercuryworkshop/proxy-bootstrap": "0.0.5",
     "express": "^4.19.2"
+  },
+  "engines": {
+    "node": ">=18"
   }
 }

@@ -159,6 +159,14 @@ main,footer{margin-left:var(--side)}
 @keyframes gppick{0%,100%{box-shadow:0 0 0 5px #ffd24a,0 0 24px 6px rgba(255,210,74,.65)}50%{box-shadow:0 0 0 8px #ffd24a,0 0 52px 16px rgba(255,210,74,.9)}}
 @keyframes gpflash{0%,100%{box-shadow:0 0 0 0 transparent}40%{box-shadow:0 0 0 4px var(--accent)}}
 .gp-empty{text-align:center;color:var(--muted);padding:72px 0}
+.gp-lp-note{display:none;flex:1;color:var(--muted);font-size:14px}
+.gp-app.lp .gp-search,.gp-app.lp .gp-random,.gp-app.lp .gp-count,.gp-app.lp .gp-tabs,.gp-app.lp .gp-grid,.gp-app.lp .gp-empty{display:none}
+.gp-app.lp .gp-lp-note{display:block}
+.gp-lp{position:relative;margin-top:22px;height:max(420px,calc(100vh - 190px));border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#0d0d0e}
+.gp-lp[hidden]{display:none}
+#gp-lp-frame{width:100%;height:100%;border:0;background:#0d0d0e}
+.gp-lp-status{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;color:var(--muted);background:var(--panel);transition:opacity .3s}
+.gp-lp-status[hidden]{display:none}
 .gp-toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);padding:10px 18px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;color:var(--text);font-size:14px;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;z-index:50}
 .gp-toast.on{opacity:1;transform:translate(-50%,0)}
 @media(max-width:760px){.gp{padding:18px 16px 48px}.gp-title{width:100%}.gp-slot{flex:1 1 140px}.gp-count{margin-left:auto}.gp-grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px}}
@@ -308,6 +316,25 @@ html.no-motion *{transition:none!important;scroll-behavior:auto!important}
 .st-row.st-stack{flex-direction:column;align-items:stretch;gap:12px}
 .st-stack .st-wisp{max-width:none;width:100%;flex:none}
 #st-general .st-msg{margin-top:0}
+
+/* ---- Roblox tab ---- */
+.rb{max-width:1400px;margin:0 auto;padding:22px 28px 64px}
+.rb-home{min-height:max(320px,calc(100vh - 240px));display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:20px}
+.rb-brand{display:flex;align-items:center;gap:clamp(14px,2.4vw,24px);font:800 clamp(30px,5.4vw,58px)/1 var(--wm);text-transform:uppercase;letter-spacing:-.01em}
+.rb-brand svg{width:clamp(44px,6.5vw,76px);height:auto;flex:none;fill:none;stroke:var(--text);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.rb-sub{color:var(--muted);margin-top:-6px}
+.rb-open{display:flex;align-items:center;gap:8px;height:42px;padding:0 18px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:600 14px var(--sans);cursor:pointer;transition:border-color .2s}
+.rb-open:hover{border-color:var(--muted)}
+.rb-open svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.rb-status{min-height:1.4em;color:var(--muted);font-size:14px;max-width:38em}
+.rb-status:empty{display:none}
+.rb-status.warn{color:var(--text);padding-left:12px;border-left:2px solid var(--line);text-align:left}
+.rb-status code,.rb-help code{font:500 13px var(--mono);background:var(--panel2);padding:1px 6px;border-radius:6px}
+.rb-help{max-width:38em;width:100%;text-align:left;border:1px solid var(--line);border-radius:12px;padding:12px 16px;background:var(--panel)}
+.rb-help summary{font-size:15px;font-weight:600}
+.rb-help summary::after{font-size:18px}
+.rb-help p{color:var(--muted);font-size:14px;margin-top:10px}
+@media(max-width:760px){.rb{padding:18px 16px 48px}}
 </style>
 <script>
 try{var _t=localStorage.getItem('potassium.theme');if(_t&&_t!=='default')document.documentElement.setAttribute('data-theme',_t);}catch(e){}
@@ -343,7 +370,7 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
 <a class="logo" href="#home" data-view="home"><svg viewBox="0 0 100 100" aria-hidden="true"><polygon points="50,3 91,26.5 91,73.5 50,97 9,73.5 9,26.5" fill="currentColor"/><polygon points="50,17 79,33.5 79,66.5 50,83 21,66.5 21,33.5" fill="var(--icon-bg)"/><g fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><polyline points="39,40 29,50 39,60"/><polyline points="61,40 71,50 61,60"/><line x1="55" y1="35" x2="45" y2="65"/></g></svg>Potassium</a>
 </div></header>
 
-<aside class="sidebar" aria-label="Sidebar"><span class="sb-ind" aria-hidden="true"></span><a href="#home" data-view="home" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Home</span></a><a href="#g" data-view="games"><svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" x2="10" y1="11" y2="11"/><line x1="8" x2="8" y1="9" y2="13"/><line x1="15" x2="15.01" y1="12" y2="12"/><line x1="18" x2="18.01" y1="10" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"/></svg><span>Gаｍеs</span></a><a href="#b" data-view="browser"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg><span>Browser</span></a><a href="#s" data-view="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg><span>Settings</span></a></aside>
+<aside class="sidebar" aria-label="Sidebar"><span class="sb-ind" aria-hidden="true"></span><a href="#home" data-view="home" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Home</span></a><a href="#g" data-view="games"><svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" x2="10" y1="11" y2="11"/><line x1="8" x2="8" y1="9" y2="13"/><line x1="15" x2="15.01" y1="12" y2="12"/><line x1="18" x2="18.01" y1="10" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"/></svg><span>Gаｍеs</span></a><a href="#b" data-view="browser"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg><span>Browser</span></a><a href="#r" data-view="roblox"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg><span>Roblox</span></a><a href="#s" data-view="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg><span>Settings</span></a></aside>
 
 <main id="top">
 <div class="view" id="view-home">
@@ -370,6 +397,7 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
       <div class="gp-slot" id="gp-slot"></div>
       <button type="button" class="gp-random" id="gp-random"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="12" height="12" x="2" y="10" rx="2" ry="2"/><path d="m17.92 14 3.5-3.5a2.24 2.24 0 0 0 0-3l-5-4.92a2.24 2.24 0 0 0-3 0L10 6"/><path d="M6 18h.01"/><path d="M10 14h.01"/><path d="M15 6h.01"/><path d="M18 9h.01"/></svg><span>Random</span></button>
       <span class="gp-count" id="gp-count" aria-live="polite"></span>
+      <span class="gp-lp-note" id="gp-lp-note">Connected through Potassium’s server</span>
     </div>
     <div class="gp-tabs" id="gp-tabs" role="tablist">
       <button type="button" role="tab" class="gp-tab" data-tab="all" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" x2="10" y1="11" y2="11"/><line x1="8" x2="8" y1="9" y2="13"/><line x1="15" x2="15.01" y1="12" y2="12"/><line x1="18" x2="18.01" y1="10" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"/></svg><span>All</span><b id="n-all">0</b></button>
@@ -378,6 +406,10 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
     </div>
     <div class="gp-grid" id="gp-grid"></div>
     <p class="gp-empty" id="gp-empty" hidden></p>
+    <div class="gp-lp" id="gp-lp" hidden>
+      <iframe id="gp-lp-frame" title="Lumin" allow="autoplay; fullscreen; pointer-lock; gamepad; clipboard-write; keyboard-map" allowfullscreen></iframe>
+      <div class="gp-lp-status" id="gp-lp-status"></div>
+    </div>
   </div>
 </div>
 </div>
@@ -414,6 +446,27 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
   <div class="bw-pop" id="bw-pop" hidden></div>
   <div class="bw-views" id="bw-views"></div>
 </div>
+<div class="view" id="view-roblox" hidden>
+<div class="rb">
+  <div class="rb-home">
+    <div class="rb-brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg><span>Roblox</span></div>
+    <p class="rb-sub">Play Roblox games right in your browser.</p>
+    <form class="br-box" id="rb-box" autocomplete="off" role="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+      <input type="text" id="rb-input" placeholder="Search games or paste a game link" aria-label="Search Roblox games or paste a game link" spellcheck="false" autocapitalize="off" autocorrect="off">
+      <button type="submit" class="br-go" aria-label="Go"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></button>
+    </form>
+    <button type="button" class="rb-open" id="rb-open"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg><span>Open Roblox launcher</span></button>
+    <p class="rb-status" id="rb-status" role="status"></p>
+    <details class="rb-help">
+      <summary>How signing in works</summary>
+      <p>Joining a game needs a Roblox account. The easiest way: sign in to roblox.com in the Browser tab (choose “Email me a one-time code”), then press <b>Sign in</b> on the Roblox page.</p>
+      <p>You can also paste your <code>.ROBLOSECURITY</code> cookie on that page. It stays in this browser and is only sent to Roblox, but anyone who gets it can use your account, so only do this on your own device.</p>
+      <p>Roblox opens in a new tab, because its engine needs a page of its own. Using an unofficial client may get a warning on your Roblox account.</p>
+    </details>
+  </div>
+</div>
+</div>
 <div class="view" id="view-settings" hidden>
 <div class="st">
   <div class="st-head">
@@ -434,6 +487,14 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
       <div class="st-row">
         <div><b>Search engine</b><p>Used when you search from the Browser.</p></div>
         <select class="st-select" id="st-engine" aria-label="Search engine"></select>
+      </div>
+      <div class="st-row">
+        <div><b>Lumin connection</b><p>How the Lumin game provider connects. Automatic switches to Potassium’s server when Lumin is blocked.</p></div>
+        <select class="st-select" id="st-lumin" aria-label="Lumin connection">
+          <option value="auto">Automatic</option>
+          <option value="proxy">Through Potassium’s server</option>
+          <option value="direct">Direct only</option>
+        </select>
       </div>
       <div class="st-row st-stack">
         <div><b>Wisp server</b><p>The server the Browser connects through. Leave it empty to use this site’s own server.</p></div>
@@ -479,7 +540,7 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
 /* Tabs: any sidebar/link element with data-view="name" switches to <div class="view" id="view-name">.
    New tabs only need a link + a matching view; the animation and sliding highlight are automatic. */
 (function(){
-var ALIAS={g:'games',s:'settings',b:'browser'},SHORT={games:'g',settings:'s',browser:'b'};
+var ALIAS={g:'games',s:'settings',b:'browser',r:'roblox'},SHORT={games:'g',settings:'s',browser:'b',roblox:'r'};
 function fromHash(h){return ALIAS[h]||h;}
 function toHash(v){return SHORT[v]||v;}
 var views={},current=null,token=0,
@@ -700,8 +761,11 @@ function loadLumin(p){
   }).catch(function(e){luminReady=null;throw e;});
   return luminReady;
 }
+function withTimeout(pr,ms,msg){
+  return new Promise(function(res,rej){var t=setTimeout(function(){rej(new Error(msg));},ms);pr.then(function(v){clearTimeout(t);res(v);},function(e){clearTimeout(t);rej(e);});});
+}
 function ensureLoaded(p){
-  if(p.sdk==='lumin')return loadLumin(p);
+  if(p.sdk==='lumin')return withTimeout(loadLumin(p),20000,'timed out');
   if(p.load){
     if(p._pending)return p._pending;
     p._pending=p.load().then(function(g){p.games=g;p.loaded=true;if(p.badge)p.badge.textContent=g.length;}).catch(function(e){p._pending=null;throw e;});
@@ -771,11 +835,100 @@ function choose(p,opts){
     if(opts.instant){stage.hidden=true;app.hidden=false;slot.appendChild(dd);}
     else{transition(p);}
   }else{state.tab='all';state.q='';q.value='';setTabs();}
+  lpExit();
+  if(p.sdk==='lumin'&&!p.loaded&&lpPreferred()){lpStart(p,tok);return;}
   if(!p.loaded&&(p.sdk||p.load)){
     setLoading(true);
     ensureLoaded(p).then(function(){if(tok!==chooseToken)return;setLoading(false);finishChoose(first,opts);})
-    .catch(function(e){if(tok!==chooseToken)return;setLoading(false);showError(e,p);});
+    .catch(function(e){
+      if(tok!==chooseToken)return;
+      if(p.sdk==='lumin'&&lpMode()!=='direct'){lpMarkBlocked();lpStart(p,tok,e);return;}
+      setLoading(false);showError(e,p);
+    });
   }else finishChoose(first,opts);
+}
+
+/* ---- Lumin through Potassium's server ----
+   When Lumin's own servers are blocked, Lumin runs inside a Scramjet frame, so every request goes
+   through this site's server (the Wisp connection) instead of straight to Lumin.
+   Scramjet won't proxy this site's own address, so the Lumin page is served from a made-up
+   address (lumin.<this host>) that a small plugin answers locally. */
+var LP_HTML='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Lumin</title>'
+  +'<style>html,body{margin:0;min-height:100%;background:#0d0d0e;color:#f5f5f5;font:15px system-ui,sans-serif}#games{min-height:100vh;--lumin-bg:#0d0d0e!important;--lumin-surface:#161617!important;--lumin-surface-hover:#202022!important;--lumin-border:#2e2e31!important;--lumin-text:#f5f5f5!important;--lumin-text-secondary:#9a9a9f!important;--lumin-accent:#3a3a3e!important;--lumin-accent-hover:#4a4a4f!important;--lumin-input-bg:#161617!important;--lumin-input-border:#2e2e31!important;--lumin-card-shadow:0 2px 8px rgba(0,0,0,.4)!important;--lumin-skeleton:#1c1c1e!important;--lumin-skeleton-shine:#26262a!important}#msg{padding:40px 24px;text-align:center;color:#9a9a9f}</style></head>'
+  +'<body><div id="games"></div><div id="msg" hidden></div>'
+  +'<scr'+'ipt src="'+LUMIN_SRC+'"></scr'+'ipt>'
+  +'<scr'+'ipt>(function(){var m=document.getElementById("msg");function fail(e){m.hidden=false;m.textContent="Lumin couldn\u2019t load, even through Potassium\u2019s server ("+((e&&e.message)||"unknown error")+").";}'
+  +'if(!window.Lumin||typeof Lumin.init!=="function"){fail(new Error("the SDK didn\u2019t load"));return;}'
+  +'try{Lumin.init({container:"#games",theme:"dark"}).catch(fail);}catch(e){fail(e);}})();</scr'+'ipt></body></html>';
+function lpHost(){return 'lumin.'+(location.hostname||'localhost');}
+function lpPlugin(){
+  var MP=window.$scramjetController&&window.$scramjetController.ManagedPlugin;
+  if(!MP)return null;
+  var host=lpHost();
+  class LuminPagePlugin extends MP{
+    constructor(){super('potassium-lumin-page',[]);}
+    install(frame){
+      super.install(frame);
+      /* answered just before the network step, so Scramjet still rewrites the page and
+         every request Lumin makes afterwards goes through the proxy */
+      var hooks=(frame.fetchHandler&&frame.fetchHandler.hooks)||frame.hooks;
+      this.tap(hooks.fetch.request,function(ctx,props){
+        var u=ctx&&ctx.parsed&&ctx.parsed.url;
+        if(!u||u.hostname!==host||props.earlyResponse)return;
+        props.earlyResponse=new Response(LP_HTML,{status:200,statusText:'OK',headers:{'Content-Type':'text/html; charset=utf-8'}});
+      });
+    }
+  }
+  return new LuminPagePlugin();
+}
+function lpScramjet(){
+  if(typeof window.__potassiumScramjet==='function')return Promise.resolve(window.__potassiumScramjet);
+  return new Promise(function(res){
+    function done(){res(window.__potassiumScramjet);}
+    if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',done,{once:true});else setTimeout(done,0);
+  });
+}
+var lpBox=$('gp-lp'),lpFrameEl=$('gp-lp-frame'),lpStatus=$('gp-lp-status'),lpFrame=null,lpOn=false;
+var LP_KEY='potassium.luminBlocked',LP_TTL=12*3600*1000;
+function lpMode(){try{return localStorage.getItem('potassium.luminMode')||'auto';}catch(e){return 'auto';}}
+function lpPreferred(){
+  var m=lpMode();if(m==='proxy')return true;if(m==='direct')return false;
+  try{var t=+localStorage.getItem(LP_KEY);return !!t&&Date.now()-t<LP_TTL;}catch(e){return false;}
+}
+function lpMarkBlocked(){try{localStorage.setItem(LP_KEY,String(Date.now()));}catch(e){}}
+function lpSay(t){lpStatus.hidden=!t;lpStatus.textContent=t||'';}
+function lpExit(){
+  if(!lpOn)return;lpOn=false;app.classList.remove('lp');lpBox.hidden=true;
+  try{lpFrameEl.src='about:blank';}catch(e){}lpFrame=null;
+}
+function lpStart(p,tok,directErr){
+  setLoading(false);
+  lpOn=true;app.classList.add('lp');lpBox.hidden=false;
+  lpSay(directErr?'Lumin is blocked on this network. Connecting through Potassium’s server…':'Connecting to Lumin through Potassium’s server…');
+  lpScramjet().then(function(get){
+    if(typeof get!=='function')throw new Error('missing');
+    return get();
+  }).then(function(c){
+    if(tok!==chooseToken||!lpOn)return;
+    var page=lpPlugin();if(!page)throw new Error('plugin');
+    var U=window.$scramjetUtils||{},f=null,sets=[function(){return [page,new U.HttpCachePlugin()];},function(){return [page];}];
+    for(var i=0;i<sets.length&&!f;i++){try{f=c.createFrame(lpFrameEl,{plugins:sets[i]()});}catch(e){}}
+    if(!f)throw new Error('frame');
+    lpFrame=f;
+    f.go('https://'+lpHost()+'/');
+  }).catch(function(){if(tok===chooseToken)lpFail(p,directErr);});
+}
+lpFrameEl.addEventListener('load',function(){
+  var src=lpFrameEl.getAttribute('src');
+  if(lpOn&&src&&src!=='about:blank')lpSay('');
+});
+function lpFail(p,directErr){
+  lpExit();
+  showError(directErr||new Error('the proxy server isn’t available'),p);
+  var m=document.createElement('span');
+  m.textContent='Routing Lumin through Potassium’s server needs the site to be running on its own server (for example on Render), not opened as a file.';
+  m.style.cssText='display:block;max-width:34em;margin:12px auto 0;font-size:14px';
+  empty.insertBefore(m,empty.lastChild);
 }
 function setLoading(on){
   grid.textContent='';empty.hidden=!on;
@@ -1286,6 +1439,7 @@ star.addEventListener('click',function(){
   saveBookmarks(l);syncAddress();
 });
 refreshResume();
+window.__potassiumScramjet=ensureController;
 })();
 </script>
 <script>
@@ -1296,6 +1450,9 @@ function store(k,v){try{if(v===undefined)return localStorage.getItem(k);if(v===n
 window.__ENGINES.forEach(function(e){var o=document.createElement('option');o.value=e.id;o.textContent=e.name;sel.appendChild(o);});
 sel.value=store('potassium.engine')||window.__ENGINES[0].id;
 sel.addEventListener('change',function(){store('potassium.engine',sel.value);});
+var lsel=document.getElementById('st-lumin');
+lsel.value=store('potassium.luminMode')||'auto';
+lsel.addEventListener('change',function(){store('potassium.luminMode',lsel.value);store('potassium.luminBlocked',null);});
 inp.value=store('potassium.wisp')||'';
 inp.placeholder=window.__defaultWisp();
 function say(kind,t){msg.className='st-msg '+kind;msg.textContent=t;}
@@ -1315,6 +1472,46 @@ document.getElementById('st-wisp-test').addEventListener('click',function(){
   try{ws=new WebSocket(v);}catch(e){end(false);return;}
   ws.onopen=function(){end(true);};ws.onerror=function(){end(false);};setTimeout(function(){end(false);},5000);
 });
+})();
+</script>
+<script>
+/* ---- Roblox tab (webblox) ----
+   Roblox's own browser client runs at /blox/ on Potassium's server, in its own tab
+   (its engine needs a cross-origin isolated page). It reaches Roblox through this
+   server's Wisp endpoint. */
+(function(){
+var form=document.getElementById('rb-box'),input=document.getElementById('rb-input'),
+    openBtn=document.getElementById('rb-open'),status=document.getElementById('rb-status'),
+    view=document.getElementById('view-roblox'),checked=false,ready=null;
+var GAME_LINK=/roblox\.com\/(?:[a-z]{2}\/)?games\/([1-9]\d{0,18})/i;
+function say(text,warn){status.className='rb-status'+(warn?' warn':'');status.innerHTML=text||'';}
+function placeOf(v){v=v.trim();if(/^[1-9]\d{0,18}$/.test(v))return v;var m=GAME_LINK.exec(v);return m?m[1]:null;}
+function check(){
+  if(location.protocol==='file:'){ready=false;say('Roblox needs Potassium’s server. Run <code>npm start</code> in the Potassium folder, or use your hosted site.',true);return Promise.resolve(false);}
+  return fetch('/blox/engine/version.json',{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(v){
+    if(v&&v.complete){ready=true;say('');return true;}
+    ready=false;
+    say(v?'The Roblox engine download on the server didn’t finish. Run <code>npm run fetch:webblox</code> again.'
+         :'Roblox isn’t set up on this server yet. Its engine has to be downloaded once with <code>npm run fetch:webblox</code> (about 255 MB).',true);
+    return false;
+  }).catch(function(){ready=false;say('Couldn’t reach Potassium’s server.',true);return false;});
+}
+function open(search){
+  var url='/blox/'+(search||'');
+  var w=window.open(url,'_blank','noopener');
+  if(!w)location.href=url;
+}
+function go(raw){
+  var v=raw.trim(),place=placeOf(v);
+  open(place?'?placeId='+place:(v?'?q='+encodeURIComponent(v):''));
+}
+function whenReady(fn){(ready===null?check():Promise.resolve(ready)).then(function(ok){if(ok)fn();});}
+form.addEventListener('submit',function(e){e.preventDefault();var v=input.value;whenReady(function(){go(v);input.value='';});});
+openBtn.addEventListener('click',function(){whenReady(function(){open('');});});
+/* check the server the first time the tab is shown */
+function maybeCheck(){if(!view.hidden&&!checked){checked=true;check();}}
+new MutationObserver(maybeCheck).observe(view,{attributes:true,attributeFilter:['hidden']});
+maybeCheck();
 })();
 </script>
 </body>

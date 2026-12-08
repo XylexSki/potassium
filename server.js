@@ -3,7 +3,9 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import express from "express";
+import { createRequire } from "node:module";
 import { bootstrap } from "@mercuryworkshop/proxy-bootstrap";
+import { createBloxHandler } from "./blox.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT) || 3030;
@@ -17,7 +19,21 @@ else console.error("index.html not found. Put it at public/index.html next to se
 // Scramjet's service worker, client bundles and the Wisp endpoint (/wisp/)
 const { routeRequest, routeUpgrade } = await bootstrap();
 
+// Roblox (webblox): /blox/ serves Roblox's browser client. Its engine is downloaded
+// with `npm run fetch:webblox` into vendor/webblox/engine/. It talks to Roblox
+// through this server's Wisp endpoint (/wisp/).
+const require = createRequire(import.meta.url);
+const handleBlox = createBloxHandler({
+  host: join(here, "webblox"),
+  engine: join(here, "vendor", "webblox", "engine"),
+  epoxy: join(dirname(require.resolve("@mercuryworkshop/epoxy-transport")), "index.mjs"),
+});
+if (!existsSync(join(here, "vendor", "webblox", "engine", "WasmPlayer.js"))) {
+  console.log("Roblox engine not downloaded yet. Run: npm run fetch:webblox");
+}
+
 const app = express();
+app.use(handleBlox);
 app.use((req, res, next) => {
   if (routeRequest(req, res)) return;
   next();
