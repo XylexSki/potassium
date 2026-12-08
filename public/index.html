@@ -208,7 +208,9 @@ html.no-motion *{transition:none!important;scroll-behavior:auto!important}
 .st-switch[aria-checked="true"] i{transform:translateX(20px);background:var(--accent-ink)}
 .btn.danger{border-color:#d9534f;color:#ff8a80}
 @media(max-width:760px){.st{padding:18px 16px 48px}.st-row{flex-direction:column;align-items:flex-start}}
-#st-misc .st-row,#st-general .st-row{border-bottom:0}
+#st-misc .st-row,#st-general .st-row,#st-roblox .st-row{border-bottom:0}
+#st-roblox .st-row{padding:14px 0}
+#st-roblox .st-msg{margin-top:0}
 .st-msg:empty{display:none}
 .st-msg.ok{color:var(--text);padding-left:12px;border-left:2px solid var(--accent)}
 .st-msg.none{color:var(--muted);font-style:italic;padding-left:12px;border-left:2px solid var(--line)}
@@ -486,6 +488,7 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
       <span class="st-ind" id="st-ind" aria-hidden="true"></span>
       <button type="button" role="tab" class="gp-tab st-tab" data-st="general" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></svg><span>Settings</span></button>
       <button type="button" role="tab" class="gp-tab st-tab" data-st="themes" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg><span>Themes</span></button>
+      <button type="button" role="tab" class="gp-tab st-tab" data-st="roblox" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 22V7a1 1 0 0 0-1-1H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5a1 1 0 0 0-1-1H2"/><rect x="14" y="2" width="8" height="8" rx="1"/></svg><span>Roblox</span></button>
       <button type="button" role="tab" class="gp-tab st-tab" data-st="misc" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg><span>Misc</span></button>
     </div>
   </div>
@@ -508,13 +511,6 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
         </select>
       </div>
       <div class="st-row st-stack">
-        <div><b>Roblox memory limit</b><p>Caps how much memory the Roblox tab can use, for low-end devices. Lower limits can make bigger games crash. Takes effect the next time you join a game.</p></div>
-        <div class="st-range">
-          <input type="range" id="st-rbmem" min="1000" max="2000" step="100" aria-label="Roblox memory limit">
-          <output id="st-rbmem-val" for="st-rbmem"></output>
-        </div>
-      </div>
-      <div class="st-row st-stack">
         <div><b>Wisp server</b><p>The server the Browser connects through. Leave it empty to use this site’s own server.</p></div>
         <div class="st-wisp">
           <input type="text" id="st-wisp" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="Wisp server URL">
@@ -527,6 +523,29 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
     <div class="st-panel" id="st-themes" role="tabpanel" hidden>
       <p class="st-sub">Pick a look for the whole site.</p>
       <div class="themes" id="theme-list"></div>
+    </div>
+    <div class="st-panel" id="st-roblox" role="tabpanel" hidden>
+      <div class="st-row st-stack">
+        <div><b>Roblox memory limit</b><p>Caps how much memory the Roblox tab can use, for low-end devices. Lower limits can make bigger games crash. Takes effect the next time you join a game.</p></div>
+        <div class="st-range">
+          <input type="range" id="st-rbmem" min="1000" max="2000" step="100" aria-label="Roblox memory limit">
+          <output id="st-rbmem-val" for="st-rbmem"></output>
+        </div>
+      </div>
+      <div class="st-row st-stack">
+        <div><b>Roblox Wisp server</b><p>Roblox’s sign-in, search and join requests go through this server. Leave it empty to use Potassium’s own server.</p></div>
+        <div class="st-wisp">
+          <input type="text" id="st-rbwisp" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="Roblox Wisp server URL">
+          <button type="button" class="btn ghost" id="st-rbwisp-test">Test</button>
+          <button type="button" class="btn ghost" id="st-rbwisp-save">Save</button>
+        </div>
+      </div>
+      <p class="st-msg" id="st-rbwisp-msg" role="status"></p>
+      <div class="st-row">
+        <div><b>Sign out of Roblox</b><p>Removes your Roblox sign-in from this browser, including one made in the Browser tab.</p></div>
+        <button type="button" class="btn ghost" id="st-rbout">Sign out</button>
+      </div>
+      <p class="st-msg" id="st-rbout-msg" role="status"></p>
     </div>
     <div class="st-panel" id="st-misc" role="tabpanel" hidden>
       <div class="st-row">
@@ -1493,6 +1512,65 @@ sel.addEventListener('change',function(){store('potassium.engine',sel.value);});
 var gsel=document.getElementById('st-gamemode');
 gsel.value=store('potassium.gameMode')||store('potassium.luminMode')||'auto';
 gsel.addEventListener('change',function(){store('potassium.gameMode',gsel.value);store('potassium.luminMode',null);store('potassium.gameBlocked',null);store('potassium.luminBlocked',null);});
+/* ---- Settings > Roblox ---- */
+var rbIn=document.getElementById('st-rbwisp'),rbMsg=document.getElementById('st-rbwisp-msg');
+rbIn.value=store('blox.wisp')||'';
+rbIn.placeholder=window.__defaultWisp();
+function rbSay(kind,t){rbMsg.className='st-msg '+kind;rbMsg.textContent=t;}
+document.getElementById('st-rbwisp-save').addEventListener('click',function(){
+  var v=rbIn.value.trim();
+  if(!v){store('blox.wisp',null);rbSay('none','Roblox will use Potassium’s own server.');return;}
+  if(!valid(v)){rbSay('none','Enter a full address that starts with ws:// or wss://');return;}
+  store('blox.wisp',v);rbSay('ok','Saved. Roblox will use this server the next time it opens.');
+});
+document.getElementById('st-rbwisp-test').addEventListener('click',function(){
+  var v=rbIn.value.trim()||window.__defaultWisp();
+  if(!valid(v)){rbSay('none','Enter a full address that starts with ws:// or wss://');return;}
+  rbSay('none','Connecting…');
+  var done=false,ws;
+  function end(ok){if(done)return;done=true;try{ws.close();}catch(e){}rbSay(ok?'ok':'none',ok?'Connected.':'Couldn’t connect to that server.');}
+  try{ws=new WebSocket(v);}catch(e){end(false);return;}
+  ws.onopen=function(){end(true);};ws.onerror=function(){end(false);};setTimeout(function(){end(false);},5000);
+});
+/* sign out: the Roblox page's own cookie jar, and the Browser tab's (Scramjet) cookie jar */
+var outMsg=document.getElementById('st-rbout-msg');
+function dropBrowserSession(){
+  return new Promise(function(res){
+    if(!window.indexedDB)return res(false);
+    var open=indexedDB.open('__scramjet_controller');
+    open.onupgradeneeded=function(){open.transaction.abort();};
+    open.onerror=function(){res(false);};
+    open.onsuccess=function(){
+      var db=open.result,found=false;
+      try{
+        var tx=db.transaction('state','readwrite'),st=tx.objectStore('state'),get=st.get('cookies');
+        get.onsuccess=function(){
+          var v=get.result;if(!v||typeof v.cookies!=='string')return;
+          try{
+            var jar=JSON.parse(v.cookies);
+            Object.keys(jar).forEach(function(k){var c=jar[k];if(c&&c.name==='.ROBLOSECURITY'&&/roblox\.com$/i.test(String(c.domain||''))){delete jar[k];found=true;}});
+            if(found)st.put({updatedAt:Date.now(),cookies:JSON.stringify(jar)},'cookies');
+          }catch(e){}
+        };
+        tx.oncomplete=function(){db.close();res(found);};
+        tx.onerror=tx.onabort=function(){db.close();res(false);};
+      }catch(e){db.close();res(false);}
+    };
+  });
+}
+document.getElementById('st-rbout').addEventListener('click',function(){
+  var had=false;
+  try{
+    var jar=JSON.parse(localStorage.getItem('blox.cookies')||'[]');
+    if(Array.isArray(jar)){var kept=jar.filter(function(c){return c&&c.name!=='.ROBLOSECURITY';});had=kept.length!==jar.length;localStorage.setItem('blox.cookies',JSON.stringify(kept));}
+    localStorage.removeItem('blox.manual');
+  }catch(e){}
+  dropBrowserSession().then(function(b){
+    var any=had||b;
+    outMsg.className='st-msg '+(any?'ok':'none');
+    outMsg.textContent=any?'Signed out of Roblox. Close any open Roblox tabs to finish.':'You weren’t signed in to Roblox.';
+  });
+});
 /* Roblox memory limit: 1.0 to 2.0 GB in 100 MB steps; 2.0 means Roblox's own default (about 2 GB) */
 var mem=document.getElementById('st-rbmem'),memOut=document.getElementById('st-rbmem-val');
 function memShow(){
