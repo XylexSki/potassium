@@ -78,3 +78,20 @@ body:has(.launcher) { overflow: auto; }
 .launcher-games .name { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .launcher-games .meta { overflow: hidden; color: #999; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .launcher-games button:hover img, .launcher-games button:focus-visible img { outline: 2px solid #f5f5f5; }
+
+/* Potassium additions: back link and the email-code sign-in */
+.launcher .back {
+  position: fixed; top: 16px; left: 16px; z-index: 5; display: inline-flex; align-items: center; gap: 8px;
+  height: 40px; padding: 0 16px 0 12px; border: 1px solid #2e2e31; border-radius: 10px; background: #161617;
+  color: #f5f5f5; font-weight: 600; text-decoration: none; transition: border-color 0.2s;
+}
+.launcher .back:hover { border-color: #9a9a9f; }
+.launcher .back svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 900px) { .launcher { padding-top: 72px; } }
+.session button.email { width: 100%; padding: 11px 16px; }
+.session .waiting { color: #f5f5f5; font-size: 14px; padding-left: 10px; border-left: 2px solid #2e2e31; }
+.session .waiting[hidden] { display: none; }
+.session .or { display: flex; align-items: center; gap: 10px; color: #9a9a9f; font-size: 13px; margin-top: 4px; }
+.session .or::before, .session .or::after { content: ""; flex: 1; height: 1px; background: #2e2e31; }
+.session .hint { font-size: 13px; margin-top: -4px; }
+.session code { font-size: 12px; }

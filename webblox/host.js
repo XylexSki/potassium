@@ -350,6 +350,12 @@ async function trySession(value, manual) {
 
 // Joining needs a signed-in account (gamejoin answers 524 "Not authorized"
 // otherwise), so this runs before the engine starts and only then.
+// Potassium: the email one-time code sign-in happens on Roblox's real sign-in page,
+// opened in Potassium's Browser tab (a Scramjet proxy on this origin). Its cookie
+// jar is shared with this page (proxySession), so this dialog watches for the
+// sign-in and carries on by itself once Roblox accepts it.
+const POTASSIUM_LOGIN = `/?browse=${encodeURIComponent("https://www.roblox.com/login")}#b`;
+
 function askForSession(expired) {
   return new Promise((resolve) => {
     const shade = document.createElement("div");
@@ -357,9 +363,12 @@ function askForSession(expired) {
     shade.innerHTML = `
       <form novalidate aria-labelledby="session-title">
         <h1 id="session-title"></h1>
-        <p>If this site has a proxy browser, sign in to roblox.com there (choose the email one-time code), then press Sign in here.</p>
-        <p>Or paste the value of your <code>.ROBLOSECURITY</code> cookie. It stays in this browser and is sent only to Roblox, encrypted end to end.</p>
-        <input name="cookie" type="password" autocomplete="off" spellcheck="false" aria-label=".ROBLOSECURITY (optional)" aria-describedby="session-error">
+        <p>Sign in with a code sent to your email. This opens Roblox's sign-in page in a new Potassium tab: enter your username, then choose <b>Email me a one-time code</b>. This page continues by itself once you're signed in.</p>
+        <button type="button" class="email">Sign in with an email code</button>
+        <p class="waiting" role="status" hidden></p>
+        <div class="or"><span>or paste your <code>.ROBLOSECURITY</code> cookie</span></div>
+        <input name="cookie" type="password" autocomplete="off" spellcheck="false" aria-label=".ROBLOSECURITY cookie" aria-describedby="session-error">
+        <p class="hint">It stays in this browser and is sent only to Roblox, encrypted end to end.</p>
         <p class="error" id="session-error" role="alert"></p>
         <div class="actions">
           <button type="button" class="secondary">Back</button>
@@ -369,8 +378,21 @@ function askForSession(expired) {
     const form = shade.querySelector("form");
     const input = form.querySelector("input");
     const error = form.querySelector(".error");
-    const [back, submit] = form.querySelectorAll("button");
+    const waiting = form.querySelector(".waiting");
+    const email = form.querySelector("button.email");
+    const back = form.querySelector("button.secondary");
+    const submit = form.querySelector('button[type="submit"]');
     form.querySelector("h1").textContent = expired ? "Your Roblox session expired" : "Sign in to Roblox";
+    let done = false;
+    let watcher = null;
+    const tried = new Set();
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearInterval(watcher);
+      shade.remove();
+      resolve();
+    };
     const fail = (text) => {
       error.textContent = text;
       input.setAttribute("aria-invalid", "true");
@@ -381,12 +403,48 @@ function askForSession(expired) {
       input.removeAttribute("aria-invalid");
     });
     back.addEventListener("click", () => location.assign(ROOT.href));
+
+    // Watches the Browser tab's cookie jar for a new Roblox sign-in.
+    let checking = false;
+    async function lookForSignIn() {
+      if (done || checking) return;
+      checking = true;
+      let value = null;
+      try {
+        value = await proxySession();
+        if (!value || tried.has(value)) return;
+        tried.add(value);
+        waiting.textContent = "Found your sign-in. Checking it with Roblox…";
+        if (await trySession(value, false)) return finish();
+        waiting.textContent = "That sign-in didn't work. Try signing in again in the Potassium tab.";
+      } catch (err) {
+        // A network hiccup: let the next check try the same sign-in again.
+        if (value) tried.delete(value);
+        forgetSession();
+        waiting.textContent = `Couldn't reach Roblox: ${err.message || err}`;
+      } finally {
+        checking = false;
+      }
+    }
+    email.addEventListener("click", () => {
+      const tab = window.open(POTASSIUM_LOGIN, "_blank");
+      waiting.hidden = false;
+      waiting.textContent = tab
+        ? "Waiting for you to sign in in the Potassium tab…"
+        : "Your browser blocked the new tab. Allow pop-ups for this site, then try again.";
+      if (!watcher) watcher = setInterval(lookForSignIn, 2500);
+    });
+    // Coming back to this tab checks right away.
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && watcher) lookForSignIn();
+    });
+
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       const pasted = input.value.trim().replace(/^\.ROBLOSECURITY=/, "");
       if (pasted && !pasted.startsWith(SESSION_PREFIX)) return fail("That isn't a .ROBLOSECURITY value.");
       const value = pasted || (await proxySession());
-      if (!value) return fail("No Roblox sign-in found in this site's proxy browser. Paste your .ROBLOSECURITY instead.");
+      if (!value) return fail("Press “Sign in with an email code” above, or paste your .ROBLOSECURITY.");
       submit.disabled = true;
       let accepted = false;
       try {
@@ -397,12 +455,11 @@ function askForSession(expired) {
         return fail(`Couldn't reach Roblox: ${err.message || err}`);
       }
       submit.disabled = false;
-      if (!accepted) return fail(pasted ? "Roblox rejected that session." : "The sign-in in this site's proxy browser has expired. Sign in there again.");
-      shade.remove();
-      resolve();
+      if (!accepted) return fail(pasted ? "Roblox rejected that session." : "Your sign-in in the Potassium Browser has expired. Sign in again with an email code.");
+      finish();
     });
     document.body.append(shade);
-    input.focus();
+    email.focus();
   });
 }
 
@@ -492,6 +549,7 @@ function showLauncher() {
   const launcher = document.createElement("main");
   launcher.className = "launcher";
   launcher.innerHTML = `
+    <a class="back" href="/#r" aria-label="Back to Potassium"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg><span>Back</span></a>
     <form role="search">
       <input type="search" placeholder="Search games or paste a game link" aria-label="Search games or paste a game link" autocomplete="off" spellcheck="false">
       <button type="submit">Search</button>
