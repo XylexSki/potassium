@@ -335,6 +335,16 @@ html.no-motion *{transition:none!important;scroll-behavior:auto!important}
 .rb-help summary::after{font-size:18px}
 .rb-help p{color:var(--muted);font-size:14px;margin-top:10px}
 @media(max-width:760px){.rb{padding:18px 16px 48px}}
+.st-range{display:flex;align-items:center;gap:16px;width:100%;max-width:560px}
+.st-range output{flex:none;min-width:12em;font:600 14px var(--sans);color:var(--text)}
+.st-range input[type=range]{flex:1;min-width:0;height:28px;background:transparent;-webkit-appearance:none;appearance:none;cursor:pointer;--fill:100%}
+.st-range input[type=range]:focus{outline:0}
+.st-range input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:99px;background:linear-gradient(to right,var(--accent) var(--fill),var(--panel2) var(--fill));border:1px solid var(--line)}
+.st-range input[type=range]::-moz-range-track{height:6px;border-radius:99px;background:linear-gradient(to right,var(--accent) var(--fill),var(--panel2) var(--fill));border:1px solid var(--line)}
+.st-range input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-7px;border-radius:50%;background:var(--accent);border:2px solid var(--bg);box-shadow:0 0 0 1px var(--line)}
+.st-range input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--accent);border:2px solid var(--bg)}
+.st-range input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 40%,transparent)}
+@media(max-width:760px){.st-range{flex-wrap:wrap}.st-range output{min-width:0}}
 </style>
 <script>
 try{var _t=localStorage.getItem('potassium.theme');if(_t&&_t!=='default')document.documentElement.setAttribute('data-theme',_t);}catch(e){}
@@ -490,12 +500,19 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
         <select class="st-select" id="st-engine" aria-label="Search engine"></select>
       </div>
       <div class="st-row">
-        <div><b>Lumin connection</b><p>How the Lumin game provider connects. Automatic switches to Potassium’s server when Lumin is blocked.</p></div>
-        <select class="st-select" id="st-lumin" aria-label="Lumin connection">
+        <div><b>Game connection</b><p>How game providers connect. Automatic switches a provider to Potassium’s server when it’s blocked on your network.</p></div>
+        <select class="st-select" id="st-gamemode" aria-label="Game connection">
           <option value="auto">Automatic</option>
           <option value="proxy">Through Potassium’s server</option>
           <option value="direct">Direct only</option>
         </select>
+      </div>
+      <div class="st-row st-stack">
+        <div><b>Roblox memory limit</b><p>Caps how much memory the Roblox tab can use, for low-end devices. Lower limits can make bigger games crash. Takes effect the next time you join a game.</p></div>
+        <div class="st-range">
+          <input type="range" id="st-rbmem" min="1000" max="2000" step="100" aria-label="Roblox memory limit">
+          <output id="st-rbmem-val" for="st-rbmem"></output>
+        </div>
       </div>
       <div class="st-row st-stack">
         <div><b>Wisp server</b><p>The server the Browser connects through. Leave it empty to use this site’s own server.</p></div>
@@ -610,45 +627,57 @@ function getText(u){return fetch(u).then(function(r){if(!r.ok)throw new Error('H
 function firstOf(urls,fn){var i=0;function go(){return fn(urls[i]).catch(function(e){if(++i>=urls.length)throw e;return go();});}return go();}
 function pretty(n){n=n.replace(/([a-z])([A-Z])/g,'$1 $2').replace(/\s+/g,' ').trim();return n.charAt(0).toUpperCase()+n.slice(1);}
 function base(u){return u.replace(/[^\/]*$/,'');}
+/* ---- Game connection: direct, or through Potassium's server ----
+   Through the server, catalogs, covers and game files are fetched by the server's /gp/ route
+   (jsDelivr and GitHub only); Lumin runs in a Scramjet frame. */
+var MODE_KEY='potassium.gameMode',BLOCK_KEY='potassium.gameBlocked',BLOCK_TTL=12*3600*1000;
+function gameMode(){try{return localStorage.getItem(MODE_KEY)||localStorage.getItem('potassium.luminMode')||'auto';}catch(e){return 'auto';}}
+function blockedMap(){try{return JSON.parse(localStorage.getItem(BLOCK_KEY)||'{}')||{};}catch(e){return {};}}
+function isBlocked(id){var t=blockedMap()[id];return !!t&&Date.now()-t<BLOCK_TTL;}
+function markBlocked(id){var m=blockedMap();m[id]=Date.now();try{localStorage.setItem(BLOCK_KEY,JSON.stringify(m));}catch(e){}}
+function canProxy(){return location.protocol==='http:'||location.protocol==='https:';}
+function viaServer(p){var m=gameMode();if(m==='proxy')return canProxy();if(m==='direct')return false;return canProxy()&&isBlocked(p.id);}
+var GP_HOSTS=/^https:\/\/(cdn\.jsdelivr\.net|data\.jsdelivr\.com|raw\.githubusercontent\.com)\//i;
+function px(p,u){if(!u||!p||!p._proxied||!GP_HOSTS.test(u))return u;return location.origin+'/gp/'+u.replace(/^https:\/\//i,'');}
 function dedupe(list){var seen={};return list.filter(function(g){if(seen[g.id])return false;seen[g.id]=1;return true;});}
 var PROVIDERS=[
   {id:'lumin',name:'Lumin',sdk:'lumin',games:[],loaded:false},
-  {id:'gn-math',name:'GN Math',games:[],loaded:false,load:function(){
+  {id:'gn-math',name:'GN Math',games:[],loaded:false,load:function(h){
     var B=JSD+'freebuisness/';
-    return firstOf([B+'assets@main/zones.json',B+'assets@latest/zones.json'],getJSON).then(function(z){
+    return firstOf([B+'assets@main/zones.json',B+'assets@latest/zones.json'],h.json).then(function(z){
       return dedupe(z.filter(function(x){return x.url&&String(x.url).indexOf('{HTML_URL}')===0;}).map(function(x){
         return{id:String(x.id),name:x.name,thumb:x.cover?String(x.cover).replace('{COVER_URL}',B+'covers@main'):null,play:String(x.url).replace('{HTML_URL}',B+'html@main')};
       }));
     });
   }},
-  {id:'ugs',name:'UGS',games:[],loaded:false,load:function(){
+  {id:'ugs',name:'UGS',games:[],loaded:false,load:function(h){
     var B=JSD+'bubbls/ugs-singlefile@main/';
-    return getText(B+'games.js').then(function(t){
+    return h.text(B+'games.js').then(function(t){
       var m=t.match(/let\s+files\s*=\s*\[([\s\S]*?)\]\s*;/);if(!m)throw new Error('Unexpected catalog format');
       var out=[],re=/"((?:[^"\\]|\\.)*)"/g,x;
       while((x=re.exec(m[1]))){var f=x[1];out.push({id:f,name:pretty(f.replace(/^cl/,'')),play:B+'UGS-Files/'+encodeURIComponent(f)+'.html'});}
       return dedupe(out);
     });
   }},
-  {id:'truffled',name:'Truffled',games:[],loaded:false,load:function(){
+  {id:'truffled',name:'Truffled',games:[],loaded:false,load:function(h){
     var B=JSD+'gmshelf/truffled@main';
-    return getJSON(B+'/truffled.json').then(function(a){
+    return h.json(B+'/truffled.json').then(function(a){
       return dedupe(a.map(function(x){
         return{id:x.url,name:x.name,thumb:(x.img&&!/placeholder/i.test(x.img))?B+x.img:null,play:B+x.url};
       }));
     });
   }},
-  {id:'seraph',name:'Seraph',games:[],loaded:false,load:function(){
+  {id:'seraph',name:'Seraph',games:[],loaded:false,load:function(h){
     var B=JSD+'skibbsz/seraph@main';
-    return getJSON(B+'/games.json').then(function(a){
+    return h.json(B+'/games.json').then(function(a){
       return dedupe(a.map(function(x){
         return{id:x.url,name:x.name,thumb:x.image?B+'/thumbnails/'+x.image.split('/').pop():null,play:B+x.url};
       }));
     });
   }},
-  {id:'ckv',name:'CKV',games:[],loaded:false,load:function(){
+  {id:'ckv',name:'CKV',games:[],loaded:false,load:function(h){
     var B=JSD+'skibbsz/ChickenKingsVault@main/';
-    return getText(B+'games.js').then(function(t){
+    return h.text(B+'games.js').then(function(t){
       var out=[],re=/<a[^>]*href="([^"]+)"[^>]*>\s*<img[^>]*src="([^"]+)"[^>]*>\s*<div>([^<]*)<\/div>/g,x;
       while((x=re.exec(t)))out.push({id:x[1],name:x[3].replace(/&amp;/g,'&').replace(/&#39;/g,"'").trim(),thumb:B+x[2],play:B+x[1]});
       if(!out.length)throw new Error('Unexpected catalog format');
@@ -769,7 +798,16 @@ function ensureLoaded(p){
   if(p.sdk==='lumin')return withTimeout(loadLumin(p),20000,'timed out');
   if(p.load){
     if(p._pending)return p._pending;
-    p._pending=p.load().then(function(g){p.games=g;p.loaded=true;if(p.badge)p.badge.textContent=g.length;}).catch(function(e){p._pending=null;throw e;});
+    var run=function(proxied){
+      p._proxied=proxied;
+      return p.load({json:function(u){return getJSON(px(p,u));},text:function(u){return getText(px(p,u));}});
+    };
+    var start=viaServer(p);
+    p._pending=run(start).catch(function(e){
+      /* blocked? try again through Potassium's server */
+      if(start||gameMode()==='direct'||!canProxy())throw e;
+      return run(true).then(function(g){markBlocked(p.id);return g;},function(){p._proxied=false;throw e;});
+    }).then(function(g){p.games=g;p.loaded=true;if(p.badge)p.badge.textContent=g.length;}).catch(function(e){p._pending=null;throw e;});
     return p._pending;
   }
   return Promise.resolve();
@@ -795,7 +833,7 @@ function render(animate){
     var h=hue(g.name);t.style.background='linear-gradient(145deg,hsl('+h+' 55% 38%),hsl('+((h+50)%360)+' 60% 22%))';
     if(g.thumb){var im=document.createElement('img');im.alt='';im.loading='lazy';im.decoding='async';
       im.onload=function(){t.classList.add('has-thumb');};im.onerror=function(){im.remove();};
-      im.src=g.thumb;t.appendChild(im);}
+      im.src=px(state.provider,g.thumb);t.appendChild(im);}
     else if(g.image_token){t._g=g;if(imgObserver)imgObserver.observe(t);}
     var play=document.createElement('button');play.type='button';play.className='gp-play';play.textContent=g.name;play.setAttribute('aria-label','Open '+g.name);
     play.addEventListener('click',function(){launch(g,t);});
@@ -820,7 +858,7 @@ function render(animate){
     tiles.forEach(function(t,i){if(i>=40)return;t.animate([{opacity:0,transform:'translateY(14px) scale(.96)'},{opacity:1,transform:'none'}],{duration:420,delay:wait+animate.delay+i*18,easing:'cubic-bezier(.22,1,.36,1)',fill:'backwards'});});
   }
 }
-function updateCount(){if(!state.provider)return;count.textContent=visible().length+' of '+state.provider.games.length;}
+function updateCount(){if(!state.provider)return;count.textContent=visible().length+' of '+state.provider.games.length+(state.provider._proxied?' · via Potassium’s server':'');}
 
 /* choose a provider; the first choice glides the dropdown up into the toolbar */
 var chooseToken=0,gateUntil=0,GATE_MS=1000;
@@ -837,13 +875,13 @@ function choose(p,opts){
     else{transition(p);}
   }else{state.tab='all';state.q='';q.value='';setTabs();}
   lpExit();
-  if(p.sdk==='lumin'&&!p.loaded&&lpPreferred()){lpStart(p,tok);return;}
+  if(p.sdk==='lumin'&&!p.loaded&&viaServer(p)){lpStart(p,tok);return;}
   if(!p.loaded&&(p.sdk||p.load)){
     setLoading(true);
     ensureLoaded(p).then(function(){if(tok!==chooseToken)return;setLoading(false);finishChoose(first,opts);})
     .catch(function(e){
       if(tok!==chooseToken)return;
-      if(p.sdk==='lumin'&&lpMode()!=='direct'){lpMarkBlocked();lpStart(p,tok,e);return;}
+      if(p.sdk==='lumin'&&gameMode()!=='direct'&&canProxy()){markBlocked('lumin');lpStart(p,tok,e);return;}
       setLoading(false);showError(e,p);
     });
   }else finishChoose(first,opts);
@@ -890,13 +928,6 @@ function lpScramjet(){
   });
 }
 var lpBox=$('gp-lp'),lpFrameEl=$('gp-lp-frame'),lpStatus=$('gp-lp-status'),lpFrame=null,lpOn=false;
-var LP_KEY='potassium.luminBlocked',LP_TTL=12*3600*1000;
-function lpMode(){try{return localStorage.getItem('potassium.luminMode')||'auto';}catch(e){return 'auto';}}
-function lpPreferred(){
-  var m=lpMode();if(m==='proxy')return true;if(m==='direct')return false;
-  try{var t=+localStorage.getItem(LP_KEY);return !!t&&Date.now()-t<LP_TTL;}catch(e){return false;}
-}
-function lpMarkBlocked(){try{localStorage.setItem(LP_KEY,String(Date.now()));}catch(e){}}
 function lpSay(t){lpStatus.hidden=!t;lpStatus.textContent=t||'';}
 function lpExit(){
   if(!lpOn)return;lpOn=false;app.classList.remove('lp');lpBox.hidden=true;
@@ -940,7 +971,7 @@ function showError(e,p){
   var raw=(e&&e.message)||'unknown error',local=location.protocol==='file:';
   var m=document.createElement('span');
   m.textContent=p.sdk!=='lumin'
-    ? 'Couldn’t load the '+p.name+' game list ('+raw+'). jsDelivr or GitHub may be blocked on this network, or the catalog moved.'
+    ? 'Couldn’t load the '+p.name+' game list ('+raw+'). It may be blocked on this network'+(canProxy()&&gameMode()!=='direct'?', and Potassium’s server couldn’t reach it either':'')+', or the catalog moved.'
     : local
     ? 'Lumin can’t connect while this page is opened as a file on your computer ('+raw+'). Host the page on a website, or open it through a local server such as http://localhost:8000, then try again.'
     : 'Lumin couldn’t connect ('+raw+'). Its servers may be blocked on this network, or this site’s domain may not be allowed by Lumin.';
@@ -1025,9 +1056,10 @@ window.addEventListener('message',function(e){
 function pClear(){pFrame.src='about:blank';if(pBlob){URL.revokeObjectURL(pBlob);pBlob=null;}}
 function pLoadGame(g){
   var tok=++pTok;pClear();pLoad.hidden=false;pLoad.textContent='Loading '+g.name+'…';
-  fetch(g.play).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.text();}).then(function(html){
+  var gp=state.provider;
+  fetch(px(gp,g.play)).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.text();}).then(function(html){
     if(tok!==pTok)return;
-    var tag=(/<base\s/i.test(html)?'':'<base href="'+base(g.play)+'">')+HOVER_JS;
+    var tag=(/<base\s/i.test(html)?'':'<base href="'+px(gp,base(g.play))+'">')+HOVER_JS;
     if(/<head[^>]*>/i.test(html))html=html.replace(/<head[^>]*>/i,function(m){return m+tag;});
     else if(/<html[^>]*>/i.test(html))html=html.replace(/<html[^>]*>/i,function(m){return m+'<head>'+tag+'</head>';});
     else html=tag+html;
@@ -1458,9 +1490,19 @@ function store(k,v){try{if(v===undefined)return localStorage.getItem(k);if(v===n
 window.__ENGINES.forEach(function(e){var o=document.createElement('option');o.value=e.id;o.textContent=e.name;sel.appendChild(o);});
 sel.value=store('potassium.engine')||window.__ENGINES[0].id;
 sel.addEventListener('change',function(){store('potassium.engine',sel.value);});
-var lsel=document.getElementById('st-lumin');
-lsel.value=store('potassium.luminMode')||'auto';
-lsel.addEventListener('change',function(){store('potassium.luminMode',lsel.value);store('potassium.luminBlocked',null);});
+var gsel=document.getElementById('st-gamemode');
+gsel.value=store('potassium.gameMode')||store('potassium.luminMode')||'auto';
+gsel.addEventListener('change',function(){store('potassium.gameMode',gsel.value);store('potassium.luminMode',null);store('potassium.gameBlocked',null);store('potassium.luminBlocked',null);});
+/* Roblox memory limit: 1.0 to 2.0 GB in 100 MB steps; 2.0 means Roblox's own default (about 2 GB) */
+var mem=document.getElementById('st-rbmem'),memOut=document.getElementById('st-rbmem-val');
+function memShow(){
+  var v=+mem.value;memOut.textContent=v>=2000?'No limit (Roblox default, about 2 GB)':(v/1000).toFixed(1)+' GB';
+  mem.style.setProperty('--fill',((v-1000)/10)+'%');
+}
+var savedMem=+store('potassium.robloxMemory');
+mem.value=savedMem>=1000&&savedMem<2000?String(savedMem):'2000';memShow();
+mem.addEventListener('input',memShow);
+mem.addEventListener('change',function(){var v=+mem.value;store('potassium.robloxMemory',v>=2000?null:String(v));});
 inp.value=store('potassium.wisp')||'';
 inp.placeholder=window.__defaultWisp();
 function say(kind,t){msg.className='st-msg '+kind;msg.textContent=t;}

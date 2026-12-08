@@ -6,6 +6,7 @@ import express from "express";
 import { createRequire } from "node:module";
 import { bootstrap } from "@mercuryworkshop/proxy-bootstrap";
 import { createBloxHandler } from "./blox.js";
+import { handleGp } from "./gp.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT) || 3030;
@@ -34,6 +35,7 @@ if (!existsSync(join(here, "vendor", "webblox", "engine", "WasmPlayer.js"))) {
 
 const app = express();
 app.use(handleBlox);
+app.use(handleGp);
 app.use((req, res, next) => {
   if (routeRequest(req, res)) return;
   next();

@@ -42,6 +42,28 @@ const DROP_RESPONSE = new Set([
   "cross-origin-embedder-policy", "cross-origin-resource-policy", "strict-transport-security",
 ]);
 
+// Potassium: Settings > Roblox memory limit. The engine runs on one fixed-size shared
+// WebAssembly memory (about 2 GB by default); a smaller one caps how much it can use.
+// Bigger games may run out of memory and stop under a low limit.
+(function capRobloxMemory() {
+  let mb = NaN;
+  try {
+    mb = Number(localStorage.getItem("potassium.robloxMemory"));
+  } catch {}
+  if (!Number.isFinite(mb) || mb < 1000 || mb >= 2000) return;
+  const pages = Math.floor((mb * 1024 * 1024) / 65536);
+  const Native = WebAssembly.Memory;
+  function Capped(descriptor) {
+    if (descriptor && descriptor.shared && descriptor.initial > pages) {
+      descriptor = { ...descriptor, initial: pages, maximum: Math.min(descriptor.maximum ?? pages, pages) };
+      console.log(`[blox] Roblox memory limited to ${mb} MB by Potassium's settings`);
+    }
+    return new Native(descriptor);
+  }
+  Capped.prototype = Native.prototype;
+  WebAssembly.Memory = Capped;
+})();
+
 const status = document.getElementById("status");
 const say = (text) => {
   status.textContent = text;
