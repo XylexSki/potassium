@@ -347,6 +347,20 @@ html.no-motion *{transition:none!important;scroll-behavior:auto!important}
 .st-range input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--accent);border:2px solid var(--bg)}
 .st-range input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 40%,transparent)}
 @media(max-width:760px){.st-range{flex-wrap:wrap}.st-range output{min-width:0}}
+/* Roblox warning */
+.rbw{position:fixed;inset:0;z-index:70;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.6);backdrop-filter:blur(4px)}
+.rbw[hidden]{display:none}
+.rbw-card{width:min(520px,100%);max-height:calc(100vh - 40px);overflow:auto;padding:26px;border:1px solid var(--line);border-radius:16px;background:var(--panel);box-shadow:0 30px 80px -30px rgba(0,0,0,.8)}
+.rbw-icon{width:44px;height:44px;display:grid;place-items:center;border-radius:12px;background:var(--panel2);border:1px solid var(--line);margin-bottom:14px}
+.rbw-icon svg{width:22px;height:22px;fill:none;stroke:#ffd24a;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.rbw-card h2{font:700 21px var(--sans);letter-spacing:-.01em;margin-bottom:12px}
+.rbw-card p{color:var(--muted);font-size:15px;margin-top:10px}
+.rbw-card p b{color:var(--text)}
+.rbw-device{padding-left:12px;border-left:2px solid #ffd24a;color:var(--text)!important}
+.rbw-device[hidden]{display:none}
+.rbw-check{display:flex;align-items:center;gap:8px;margin-top:18px;color:var(--muted);font-size:14px;cursor:pointer}
+.rbw-check input{width:16px;height:16px;accent-color:var(--accent)}
+.rbw-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px;flex-wrap:wrap}
 </style>
 <script>
 try{var _t=localStorage.getItem('potassium.theme');if(_t&&_t!=='default')document.documentElement.setAttribute('data-theme',_t);}catch(e){}
@@ -556,6 +570,22 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
     </div>
   </div>
 </div>
+</div>
+<div class="rbw" id="rbw" hidden>
+  <div class="rbw-card" role="alertdialog" aria-modal="true" aria-labelledby="rbw-title" aria-describedby="rbw-body">
+    <div class="rbw-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg></div>
+    <h2 id="rbw-title">Before you play Roblox here</h2>
+    <div id="rbw-body">
+      <p><b>Your account could be banned.</b> This isn’t Roblox’s official app or website, and Roblox may take action against accounts it thinks are using an unofficial client, up to and including a ban. Use an account you wouldn’t mind having action taken against :p</p>
+      <p><b>It can be unstable on low-end devices.</b> Devices with less than 4 GB of memory available to the browser, such as many Chromebooks, may freeze, crash or fail to load games.</p>
+      <p class="rbw-device" id="rbw-device" hidden></p>
+    </div>
+    <label class="rbw-check"><input type="checkbox" id="rbw-never"> Don’t show this again</label>
+    <div class="rbw-actions">
+      <button type="button" class="btn ghost" id="rbw-back">Go back</button>
+      <button type="button" class="btn" id="rbw-ok">I understand</button>
+    </div>
+  </div>
 </div>
 <div class="gp-player" id="gp-player" hidden role="dialog" aria-label="Game player">
   <iframe id="gp-p-frame" title="Game" allow="autoplay; fullscreen; pointer-lock; gamepad; clipboard-write; keyboard-map" allowfullscreen></iframe>
@@ -1638,8 +1668,52 @@ form.addEventListener('submit',function(e){e.preventDefault();var v=input.value;
 openBtn.addEventListener('click',function(){whenReady(function(){open('');});});
 /* check the server the first time the tab is shown */
 function maybeCheck(){if(!view.hidden&&!checked){checked=true;check();}}
-new MutationObserver(maybeCheck).observe(view,{attributes:true,attributeFilter:['hidden']});
-maybeCheck();
+
+/* warning about bans and low-end devices, each time the tab is opened (unless turned off) */
+var warn=document.getElementById('rbw'),warnOk=document.getElementById('rbw-ok'),warnBack=document.getElementById('rbw-back'),
+    warnNever=document.getElementById('rbw-never'),warnDevice=document.getElementById('rbw-device'),reduced=window.__reduced,wasHidden=true;
+function warnOff(){try{return localStorage.getItem('potassium.robloxWarned')==='1';}catch(e){return false;}}
+function showWarn(){
+  var mem=navigator.deviceMemory;
+  if(mem&&mem<4){warnDevice.hidden=false;warnDevice.textContent='This device reports about '+mem+' GB of memory, so Roblox may not run well here.';}
+  else warnDevice.hidden=true;
+  warnNever.checked=false;warn.hidden=false;
+  if(!reduced.matches){
+    warn.animate([{opacity:0},{opacity:1}],{duration:200});
+    warn.firstElementChild.animate([{opacity:0,transform:'translateY(12px) scale(.98)'},{opacity:1,transform:'none'}],{duration:280,easing:'cubic-bezier(.22,1,.36,1)'});
+  }
+  setTimeout(function(){warnOk.focus();},30);
+}
+function hideWarn(then){
+  function done(){warn.hidden=true;if(then)then();}
+  if(reduced.matches)return done();
+  warn.animate([{opacity:1},{opacity:0}],{duration:160,easing:'ease-in'}).onfinish=done;
+}
+warnOk.addEventListener('click',function(){
+  if(warnNever.checked)try{localStorage.setItem('potassium.robloxWarned','1');}catch(e){}
+  hideWarn(function(){input.focus();});
+});
+function goBack(){
+  hideWarn(function(){var h=document.querySelector('.sidebar a[data-view="home"]');if(h)h.click();});
+}
+warnBack.addEventListener('click',goBack);
+warn.addEventListener('keydown',function(e){
+  if(e.key==='Escape'){e.preventDefault();goBack();}
+  if(e.key==='Tab'){ /* keep focus inside the warning */
+    var f=Array.prototype.slice.call(warn.querySelectorAll('input,button'));
+    var i=f.indexOf(document.activeElement);
+    if(e.shiftKey&&i<=0){e.preventDefault();f[f.length-1].focus();}
+    else if(!e.shiftKey&&i===f.length-1){e.preventDefault();f[0].focus();}
+  }
+});
+function onView(){
+  maybeCheck();
+  if(!view.hidden&&wasHidden&&!warnOff())showWarn();
+  if(view.hidden&&!warn.hidden)warn.hidden=true;
+  wasHidden=view.hidden;
+}
+new MutationObserver(onView).observe(view,{attributes:true,attributeFilter:['hidden']});
+onView();
 })();
 </script>
 </body>
