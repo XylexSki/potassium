@@ -184,7 +184,7 @@ main,footer{margin-left:var(--side)}
 @media(max-width:760px){.gp-p-bar button span{display:none}.gp-p-bar button{padding:0 11px}}
 
 /* ---- Settings tab ---- */
-.sidebar a[data-view="settings"]{margin-top:auto}
+.sidebar a[data-view="roblox"]{margin-top:auto}
 html.no-motion *{transition:none!important;scroll-behavior:auto!important}
 .st{max-width:900px;margin:0 auto;padding:22px 28px 64px}
 .st-head{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding-bottom:16px;border-bottom:1px solid var(--line)}
@@ -451,6 +451,41 @@ html.no-motion *{transition:none!important;scroll-behavior:auto!important}
   .mu-vol,#mu-mute{display:none}
   .mu-lyrics{bottom:130px}
 }
+/* Settings > Proxy */
+#st-proxy .st-row{border-bottom:0;padding:14px 0}
+#st-proxy .st-msg{margin-top:0}
+#st-proxy-msg{margin-top:6px!important}
+.st-seg{display:flex;gap:4px;padding:4px;background:var(--panel);border:1px solid var(--line);border-radius:12px;max-width:560px}
+.st-seg button{flex:1;height:38px;border:0;border-radius:9px;background:transparent;color:var(--text);font:600 14px var(--sans);cursor:pointer;transition:background .2s,color .2s}
+.st-seg button:hover{background:var(--panel2)}
+.st-seg button[aria-checked="true"]{background:var(--accent);color:var(--accent-ink)}
+.ua{display:flex;flex-direction:column;gap:12px;max-width:640px}
+.ua-default{position:relative;display:block;text-align:left;padding:12px 44px 12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--text);cursor:pointer;font:inherit}
+.ua-default b{display:block;font-size:15px}
+.ua-default span{color:var(--muted);font-size:13px}
+.ua-default svg{position:absolute;right:14px;top:50%;width:18px;height:18px;margin-top:-9px;fill:none;stroke:var(--accent);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;opacity:0}
+.ua-default[aria-pressed="true"]{border-color:var(--accent)}
+.ua-default[aria-pressed="true"] svg{opacity:1}
+.ua-group h4{font:600 13px var(--sans);color:var(--muted);margin:16px 0 8px}
+.ua-chips{display:flex;flex-wrap:wrap;gap:8px}
+.ua-chips button{height:34px;padding:0 12px;border:1px solid transparent;border-radius:9px;background:var(--panel);color:var(--text);font:500 14px var(--sans);cursor:pointer;transition:background .2s,border-color .2s}
+.ua-chips button:hover{background:var(--panel2)}
+.ua-chips button[aria-pressed="true"]{border-color:var(--accent);background:var(--panel2)}
+#st-ua-custom{width:100%;min-height:64px;padding:12px 14px;background:var(--panel);border:1px solid var(--line);border-radius:12px;color:var(--text);font:500 13px var(--mono);resize:vertical}
+#st-ua-custom:focus{outline:0;border-color:var(--muted)}
+#st-ua-custom.on{border-color:var(--accent)}
+.mu-artist .mu-cv{border-radius:50%}
+.mu-ah{display:flex;align-items:flex-end;gap:22px;flex-wrap:wrap;margin-bottom:28px;position:relative;padding-top:52px}
+.mu-back{position:absolute;top:0;left:0;display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px 0 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--text);font:600 14px var(--sans);cursor:pointer}
+.mu-back:hover{border-color:var(--muted)}
+.mu-back svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mu-ah-pic{width:clamp(120px,18vw,190px);height:clamp(120px,18vw,190px);border-radius:50%;object-fit:cover;background:var(--panel2);box-shadow:0 16px 40px -16px rgba(0,0,0,.7)}
+.mu-ah-t span{font:600 13px var(--sans);color:var(--muted)}
+.mu-ah-t h3{font:800 clamp(32px,6vw,64px)/1.05 var(--sans);letter-spacing:-.03em;margin:4px 0 8px}
+.mu-ah-t p{color:var(--muted);font-size:14px}
+.mu-playall{display:inline-flex;align-items:center;gap:10px;height:46px;padding:0 22px 0 18px;margin:0 0 16px;border:0;border-radius:999px;background:var(--accent);color:var(--accent-ink);font:700 15px var(--sans);cursor:pointer;transition:transform .2s}
+.mu-playall:hover{transform:scale(1.04)}
+.mu-playall svg{width:18px;height:18px;fill:currentColor}
 </style>
 <script>
 try{var _t=localStorage.getItem('potassium.theme');if(_t&&_t!=='default')document.documentElement.setAttribute('data-theme',_t);}catch(e){}
@@ -477,6 +512,47 @@ window.__wipeBrowserData=function(){
 };
 /* a database that was still open when Clear cookies ran is deleted right after the reload */
 try{if(sessionStorage.getItem('potassium.wipe')==='1'){sessionStorage.removeItem('potassium.wipe');window.__wipeBrowserData();}}catch(e){}
+/* Settings > Proxy: user agent presets and the identity the Browser presents.
+   Chrome-based presets use your own browser's Chrome version so they stay current. */
+(function(){
+  var m=/Chrome\/(\d+)/.exec(navigator.userAgent),CV=m?+m[1]:142,FV=CV+3;
+  var C='AppleWebKit/537.36 (KHTML, like Gecko) Chrome/'+CV+'.0.0.0';
+  function chromeBrands(extra){var b=[{brand:'Chromium',version:String(CV)},{brand:'Not)A;Brand',version:'24'}];if(extra)b.unshift({brand:extra,version:String(CV)});else b.unshift({brand:'Google Chrome',version:String(CV)});return b;}
+  window.__UA_PRESETS=[
+    {g:'Desktop',id:'chrome-win',label:'Chrome · Windows',ua:'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '+C+' Safari/537.36',kind:'chromium',platform:'Windows',nav:'Win32',vendor:'Google Inc.'},
+    {g:'Desktop',id:'chrome-mac',label:'Chrome · macOS',ua:'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) '+C+' Safari/537.36',kind:'chromium',platform:'macOS',nav:'MacIntel',vendor:'Google Inc.'},
+    {g:'Desktop',id:'safari-mac',label:'Safari · macOS',ua:'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15',kind:'other',nav:'MacIntel',vendor:'Apple Computer, Inc.'},
+    {g:'Desktop',id:'firefox-win',label:'Firefox · Windows',ua:'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:'+FV+'.0) Gecko/20100101 Firefox/'+FV+'.0',kind:'other',nav:'Win32',vendor:''},
+    {g:'Desktop',id:'edge-win',label:'Edge · Windows',ua:'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '+C+' Safari/537.36 Edg/'+CV+'.0.0.0',kind:'chromium',platform:'Windows',nav:'Win32',vendor:'Google Inc.',brand:'Microsoft Edge'},
+    {g:'Mobile',id:'safari-iphone',label:'Safari · iPhone',ua:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1',kind:'other',nav:'iPhone',vendor:'Apple Computer, Inc.',mobile:true,touch:5},
+    {g:'Mobile',id:'safari-ipad',label:'Safari · iPad',ua:'Mozilla/5.0 (iPad; CPU OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1',kind:'other',nav:'iPad',vendor:'Apple Computer, Inc.',mobile:true,touch:5},
+    {g:'Mobile',id:'chrome-android',label:'Chrome · Android',ua:'Mozilla/5.0 (Linux; Android 10; K) '+C+' Mobile Safari/537.36',kind:'chromium',platform:'Android',nav:'Linux armv8l',vendor:'Google Inc.',mobile:true,touch:5},
+    {g:'TV',id:'google-tv',label:'Google TV / Chromecast',ua:'Mozilla/5.0 (Linux; Android 12; Chromecast) '+C+' Safari/537.36 CrKey/1.56.500000 DeviceType/AndroidTV',kind:'chromium',platform:'Android',nav:'Linux armv8l',vendor:'Google Inc.'},
+    {g:'TV',id:'youtube-tv',label:'YouTube TV (Cobalt)',ua:'Mozilla/5.0 (X11; Linux x86_64) Cobalt/25.lts.30.1034943-gold (unlike Gecko) v8/8.8.278.17-jit gles Starboard/15, Google_ATV_sabrina_2020/STTE.231215.005 (google, Chromecast) com.google.android.youtube.tv/5.30.301',kind:'other',nav:'Linux armv8l',vendor:''},
+    {g:'TV',id:'samsung-tv',label:'Samsung TV (Tizen)',ua:'Mozilla/5.0 (SMART-TV; LINUX; Tizen 7.0) AppleWebKit/537.36 (KHTML, like Gecko) 94.0.4606.31/7.0 TV Safari/537.36',kind:'other',nav:'Linux armv7l',vendor:''},
+    {g:'TV',id:'lg-tv',label:'LG TV (webOS)',ua:'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/94.0.4606.128 Safari/537.36 WebAppManager',kind:'other',nav:'Linux armv7l',vendor:''},
+    {g:'TV',id:'fire-tv',label:'Amazon Fire TV',ua:'Mozilla/5.0 (Linux; Android 11; AFTKRT) AppleWebKit/537.36 (KHTML, like Gecko) Silk/130.4.1 like Chrome/130.0.6723.102 Safari/537.36',kind:'other',nav:'Linux armv8l',vendor:''},
+    {g:'TV',id:'apple-tv',label:'Apple TV (tvOS)',ua:'AppleCoreMedia/1.0.0.22J357 (Apple TV; U; CPU OS 18_0 like Mac OS X; en_us)',kind:'other',nav:'AppleTV',vendor:'Apple Computer, Inc.'},
+    {g:'Console',id:'ps5',label:'PlayStation 5',ua:'Mozilla/5.0 (PlayStation; PlayStation 5/9.00) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.4 Safari/605.1.15',kind:'other',nav:'PlayStation 5',vendor:''},
+    {g:'Console',id:'xbox',label:'Xbox Series X',ua:'Mozilla/5.0 (Windows NT 10.0; Win64; x64; Xbox; Xbox Series X) '+C+' Safari/537.36 Edge/20.02',kind:'other',nav:'Win32',vendor:''},
+    {g:'Console',id:'switch',label:'Nintendo Switch',ua:'Mozilla/5.0 (Nintendo Switch; WifiWebAuthApplet) AppleWebKit/606.4 (KHTML, like Gecko) NF/6.0.1.15.4 NintendoBrowser/5.1.0.20393',kind:'other',nav:'',vendor:''},
+    {g:'Other',id:'googlebot',label:'Googlebot',ua:'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',kind:'other',nav:'',vendor:''},
+    {g:'Other',id:'bingbot',label:'Bingbot',ua:'Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)',kind:'other',nav:'',vendor:''}
+  ];
+  window.__UA_PRESETS.forEach(function(p){if(p.kind==='chromium')p.brands=chromeBrands(p.brand);});
+  function get(k){try{return localStorage.getItem(k);}catch(e){return null;}}
+  /* null = send the real browser's details unchanged */
+  window.__identity=function(){
+    var id=get('potassium.ua')||'',custom=(get('potassium.uaCustom')||'').trim(),disguise=get('potassium.identity')==='disguise';
+    if(id==='custom'&&custom)return {ua:custom,kind:'custom'};
+    var p=null;window.__UA_PRESETS.forEach(function(x){if(x.id===id)p=x;});
+    if(!p&&disguise)p=window.__UA_PRESETS[0];
+    if(!p)return null;
+    var out={ua:p.ua,kind:p.kind,platform:p.platform,nav:p.nav,vendor:p.vendor,mobile:!!p.mobile,touch:p.touch||0,brands:p.brands||null};
+    if(disguise&&!id){out.cores=8;out.memory=8;}
+    return out;
+  };
+})();
 window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'ws://')+location.host+'/wisp/';};
 (function(){var mq=window.matchMedia('(prefers-reduced-motion: reduce)');window.__reduced={get matches(){return window.__noMotion||mq.matches;}};})();
 </script>
@@ -533,12 +609,12 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
 <div class="br" id="br">
   <div class="br-home" id="br-home">
     <div class="br-brand"><svg viewBox="0 0 100 100" aria-hidden="true"><polygon points="50,3 91,26.5 91,73.5 50,97 9,73.5 9,26.5" fill="currentColor"/><polygon points="50,17 79,33.5 79,66.5 50,83 21,66.5 21,33.5" fill="var(--icon-bg)"/><g fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><polyline points="39,40 29,50 39,60"/><polyline points="61,40 71,50 61,60"/><line x1="55" y1="35" x2="45" y2="65"/></g></svg><span>Potassium</span></div>
-    <button type="button" class="br-resume" id="br-resume" hidden></button>
     <form class="br-box" id="br-box" autocomplete="off" role="search">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
       <input type="text" id="br-input" placeholder="Search or enter a URL" aria-label="Search or enter a URL" spellcheck="false" autocapitalize="off" autocorrect="off">
       <button type="submit" class="br-go" aria-label="Go"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></button>
     </form>
+    <button type="button" class="br-resume" id="br-resume" hidden></button>
     <p class="br-note">Powered by Scramjet</p>
   </div>
 </div>
@@ -634,14 +710,15 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
     <h2 class="st-title">Settings</h2>
     <div class="st-tabs" id="st-tabs" role="tablist" aria-label="Settings sections">
       <span class="st-ind" id="st-ind" aria-hidden="true"></span>
-      <button type="button" role="tab" class="gp-tab st-tab" data-st="general" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></svg><span>Settings</span></button>
-      <button type="button" role="tab" class="gp-tab st-tab" data-st="themes" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg><span>Themes</span></button>
+      <button type="button" role="tab" class="gp-tab st-tab" data-st="themes" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg><span>Themes</span></button>
+      <button type="button" role="tab" class="gp-tab st-tab" data-st="general" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></svg><span>Settings</span></button>
+      <button type="button" role="tab" class="gp-tab st-tab" data-st="proxy" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></svg><span>Proxy</span></button>
       <button type="button" role="tab" class="gp-tab st-tab" data-st="roblox" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 22V7a1 1 0 0 0-1-1H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5a1 1 0 0 0-1-1H2"/><rect x="14" y="2" width="8" height="8" rx="1"/></svg><span>Roblox</span></button>
       <button type="button" role="tab" class="gp-tab st-tab" data-st="misc" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg><span>Misc</span></button>
     </div>
   </div>
   <div class="st-panels">
-    <div class="st-panel" id="st-general" role="tabpanel">
+    <div class="st-panel" id="st-general" role="tabpanel" hidden>
       <div class="st-row">
         <div><b>Reduce animations</b><p>Turns off the sliding, fading and glide effects.</p></div>
         <button type="button" class="st-switch" id="sw-reduce" role="switch" aria-checked="false" aria-label="Reduce animations"><i></i></button>
@@ -658,8 +735,14 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
           <option value="direct">Direct only</option>
         </select>
       </div>
+    </div>
+    <div class="st-panel" id="st-themes" role="tabpanel">
+      <p class="st-sub">Pick a look for the whole site.</p>
+      <div class="themes" id="theme-list"></div>
+    </div>
+    <div class="st-panel" id="st-proxy" role="tabpanel" hidden>
       <div class="st-row st-stack">
-        <div><b>Wisp server</b><p>The server the Browser connects through. Leave it empty to use this site’s own server.</p></div>
+        <div><b>Wisp server</b><p>The server the Browser’s proxy connects through. Leave it empty to use this site’s own server.</p></div>
         <div class="st-wisp">
           <input type="text" id="st-wisp" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="Wisp server URL">
           <button type="button" class="btn ghost" id="st-wisp-test">Test</button>
@@ -667,10 +750,36 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
         </div>
       </div>
       <p class="st-msg" id="st-wisp-msg" role="status"></p>
-    </div>
-    <div class="st-panel" id="st-themes" role="tabpanel" hidden>
-      <p class="st-sub">Pick a look for the whole site.</p>
-      <div class="themes" id="theme-list"></div>
+      <div class="st-row st-stack">
+        <div><b>Transport</b><p>How the Browser’s proxy makes its encrypted connections through the Wisp server. Libcurl is the default and the most tested here. Epoxy sends a slimmer, more browser-like handshake; switch if a site won’t load.</p></div>
+        <div class="st-seg" id="st-transport" role="radiogroup" aria-label="Transport">
+          <button type="button" role="radio" data-v="libcurl" aria-checked="true">Libcurl</button>
+          <button type="button" role="radio" data-v="epoxy" aria-checked="false">Epoxy</button>
+        </div>
+      </div>
+      <div class="st-row">
+        <div><b>Proxy version</b><p>The Scramjet version the Browser runs on. 2.1.0 is the newest release and the most reliable. There’s no public Scramjet V3 yet; it will be selectable here once it’s released.</p></div>
+        <select class="st-select" id="st-sjver" aria-label="Proxy version">
+          <option value="2.1.0">Scramjet 2.1.0 (recommended)</option>
+          <option value="v3" disabled>Scramjet V3 (Beta) · not released yet</option>
+        </select>
+      </div>
+      <div class="st-row st-stack">
+        <div><b>Browser identity</b><p>Mirror sends your real browser’s details. Disguise presents a common desktop Chrome on Windows instead, matched across the page’s JavaScript and its request headers.</p></div>
+        <div class="st-seg" id="st-identity" role="radiogroup" aria-label="Browser identity">
+          <button type="button" role="radio" data-v="mirror" aria-checked="true">Mirror</button>
+          <button type="button" role="radio" data-v="disguise" aria-checked="false">Disguise</button>
+        </div>
+      </div>
+      <div class="st-row st-stack">
+        <div><b>User agent</b><p>Sent with every proxied request and reported to pages through navigator.userAgent. Presets bring matching client hints along; a hand-written one is sent as-is. Sites often serve a lighter page to TVs and consoles.</p></div>
+        <div class="ua" id="st-ua">
+          <button type="button" class="ua-default" data-ua="" aria-pressed="true"><b>Default</b><span>follow the browser identity setting above</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button>
+          <div id="st-ua-groups"></div>
+          <textarea id="st-ua-custom" rows="2" spellcheck="false" placeholder="Custom user agent — leave empty to use the default" aria-label="Custom user agent"></textarea>
+        </div>
+      </div>
+      <p class="st-msg" id="st-proxy-msg" role="status">Changes apply to new Browser tabs. Reload open tabs to use them.</p>
     </div>
     <div class="st-panel" id="st-roblox" role="tabpanel" hidden>
       <div class="st-row st-stack">
@@ -1401,7 +1510,7 @@ try{var pm=sessionStorage.getItem('potassium.msg');if(pm){sessionStorage.removeI
 
 /* top tabs with a sliding highlight and fading panels */
 var tabs=document.getElementById('st-tabs'),ind=document.getElementById('st-ind'),
-    all=Array.prototype.slice.call(tabs.querySelectorAll('.st-tab')),active='general',sTok=0;
+    all=Array.prototype.slice.call(tabs.querySelectorAll('.st-tab')),active='themes',sTok=0;
 function panel(n){return document.getElementById('st-'+n);}
 function place(instant){
   var a=all.filter(function(t){return t.dataset.st===active;})[0];
@@ -1483,25 +1592,81 @@ function loadScript(src){
     document.head.appendChild(el);
   });
 }
-function applyWisp(c,force){
-  c=c||theController;if(!c||!window.LibcurlTransport)return;
-  var custom=store('potassium.wisp');
-  if(!custom&&!force)return;
-  try{c.setTransport(new window.LibcurlTransport.LibcurlClient({wisp:custom||window.__defaultWisp()}));}catch(e){}
+/* Settings > Proxy: which transport, and through which Wisp server */
+var epoxyP=null;
+function applyTransport(c){
+  c=c||theController;if(!c)return Promise.resolve();
+  var wisp=store('potassium.wisp')||window.__defaultWisp();
+  function libcurl(){if(window.LibcurlTransport)try{c.setTransport(new window.LibcurlTransport.LibcurlClient({wisp:wisp}));}catch(e){}}
+  if(store('potassium.transport')==='epoxy'){
+    epoxyP=epoxyP||import('/blox/epoxy.mjs').then(function(m){return m.default;});
+    return epoxyP.then(function(Epoxy){c.setTransport(new Epoxy({wisp:wisp}));},function(){epoxyP=null;libcurl();});
+  }
+  libcurl();return Promise.resolve();
+}
+/* Settings > Proxy: browser identity and user agent, applied to each new tab */
+function identityPlugin(){
+  var MP=window.$scramjetController&&window.$scramjetController.ManagedPlugin;
+  var id=window.__identity&&window.__identity();
+  if(!MP||!id)return null;
+  var HINTS=/^sec-ch-ua/i;
+  function brandsHeader(list){return list.map(function(b){return '"'+b.brand+'";v="'+b.version+'"';}).join(', ');}
+  class IdentityPlugin extends MP{
+    constructor(){super('potassium-identity',[]);}
+    install(frame){
+      super.install(frame);
+      var hooks=(frame.fetchHandler&&frame.fetchHandler.hooks)||frame.hooks;
+      this.tap(hooks.fetch.request,function(ctx,props){
+        var h=props&&props.init&&props.init.headers;if(!Array.isArray(h))return;
+        var out=h.filter(function(kv){var n=String(kv[0]);return !/^user-agent$/i.test(n)&&!HINTS.test(n);});
+        out.push(['User-Agent',id.ua]);
+        if(id.kind==='chromium'&&id.brands){
+          out.push(['sec-ch-ua',brandsHeader(id.brands)]);
+          out.push(['sec-ch-ua-mobile',id.mobile?'?1':'?0']);
+          out.push(['sec-ch-ua-platform','"'+id.platform+'"']);
+        }
+        props.init.headers=out;
+      });
+      this.tap(frame.hooks.init.post,function(ctx){
+        var w=ctx&&ctx.window;if(!w||!w.Navigator)return;
+        var P=w.Navigator.prototype;
+        function def(name,value){try{Object.defineProperty(P,name,{configurable:true,enumerable:true,get:function(){return value;}});}catch(e){}}
+        def('userAgent',id.ua);
+        def('appVersion',id.ua.replace(/^Mozilla\//,''));
+        if(id.nav!==undefined)def('platform',id.nav);
+        if(id.vendor!==undefined)def('vendor',id.vendor);
+        if(id.touch!==undefined)def('maxTouchPoints',id.touch);
+        if(id.cores)def('hardwareConcurrency',id.cores);
+        if(id.memory)def('deviceMemory',id.memory);
+        if(id.kind==='chromium'&&id.brands){
+          var data={brands:id.brands.slice(),mobile:id.mobile,platform:id.platform,
+            getHighEntropyValues:function(){return Promise.resolve({brands:id.brands.slice(),mobile:id.mobile,platform:id.platform,
+              fullVersionList:id.brands.map(function(b){return {brand:b.brand,version:b.version+'.0.0.0'};}),uaFullVersion:id.brands[0].version+'.0.0.0'});},
+            toJSON:function(){return {brands:id.brands.slice(),mobile:id.mobile,platform:id.platform};}};
+          def('userAgentData',data);
+        }else def('userAgentData',undefined);
+      });
+    }
+  }
+  return new IdentityPlugin();
 }
 function ensureController(){
   if(controllerP)return controllerP;
   controllerP=loadScript('/bootstrap-init.js').then(function(){
     if(typeof window.initBootstrap!=='function')throw new Error('missing');
     return window.initBootstrap();
-  }).then(function(c){theController=c;applyWisp(c,false);return c;}).catch(function(e){controllerP=null;throw e;});
+  }).then(function(c){theController=c;return applyTransport(c).then(function(){return c;});}).catch(function(e){controllerP=null;throw e;});
   return controllerP;
 }
-window.addEventListener('potassium:wisp',function(){applyWisp(theController,true);});
+window.addEventListener('potassium:wisp',function(){applyTransport(theController);});
+window.addEventListener('potassium:proxy',function(){applyTransport(theController);});
 function makeFrame(c,tab){
-  var U=window.$scramjetUtils||{},cb=function(u){onUrl(tab,u);},tries=[
-    function(){return [new U.HttpCachePlugin(),new U.UrlWatcherPlugin(cb)];},
-    function(){return [new U.HttpCachePlugin()];},
+  var U=window.$scramjetUtils||{},cb=function(u){onUrl(tab,u);},who=null;
+  try{who=identityPlugin();}catch(e){who=null;}
+  var lead=who?[who]:[],tries=[
+    function(){return lead.concat([new U.HttpCachePlugin(),new U.UrlWatcherPlugin(cb)]);},
+    function(){return lead.concat([new U.HttpCachePlugin()]);},
+    function(){return lead;},
     function(){return [];}
   ],f=null;
   for(var i=0;i<tries.length&&!f;i++){try{f=c.createFrame(tab.iframe,{plugins:tries[i]()});}catch(e){}}
@@ -1681,6 +1846,48 @@ sel.addEventListener('change',function(){store('potassium.engine',sel.value);});
 var gsel=document.getElementById('st-gamemode');
 gsel.value=store('potassium.gameMode')||store('potassium.luminMode')||'auto';
 gsel.addEventListener('change',function(){store('potassium.gameMode',gsel.value);store('potassium.luminMode',null);store('potassium.gameBlocked',null);store('potassium.luminBlocked',null);});
+/* ---- Settings > Proxy: transport, identity, user agent ---- */
+function proxyChanged(){window.dispatchEvent(new Event('potassium:proxy'));}
+function seg(id,key,def){
+  var box=document.getElementById(id),cur=store(key)||def;
+  function show(){Array.prototype.forEach.call(box.children,function(b){b.setAttribute('aria-checked',b.dataset.v===cur?'true':'false');});}
+  box.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;cur=b.dataset.v;store(key,cur===def?null:cur);show();proxyChanged();});
+  show();
+}
+seg('st-transport','potassium.transport','libcurl');
+seg('st-identity','potassium.identity','mirror');
+var uaBox=document.getElementById('st-ua'),uaGroups=document.getElementById('st-ua-groups'),uaCustom=document.getElementById('st-ua-custom'),uaDefault=uaBox.querySelector('.ua-default');
+var groups={};
+window.__UA_PRESETS.forEach(function(p){
+  if(!groups[p.g]){
+    var g=document.createElement('div');g.className='ua-group';
+    var h=document.createElement('h4');h.textContent=p.g;g.appendChild(h);
+    var c=document.createElement('div');c.className='ua-chips';g.appendChild(c);
+    uaGroups.appendChild(g);groups[p.g]=c;
+  }
+  var b=document.createElement('button');b.type='button';b.dataset.ua=p.id;b.textContent=p.label;b.title=p.ua;b.setAttribute('aria-pressed','false');
+  groups[p.g].appendChild(b);
+});
+function uaShow(){
+  var id=store('potassium.ua')||'';
+  uaDefault.setAttribute('aria-pressed',id===''?'true':'false');
+  Array.prototype.forEach.call(uaGroups.querySelectorAll('button'),function(b){b.setAttribute('aria-pressed',b.dataset.ua===id?'true':'false');});
+  uaCustom.classList.toggle('on',id==='custom');
+}
+uaBox.addEventListener('click',function(e){
+  var b=e.target.closest('button[data-ua]');if(!b)return;
+  store('potassium.ua',b.dataset.ua||null);
+  if(b.dataset.ua)uaCustom.value='';store('potassium.uaCustom',null);
+  uaShow();proxyChanged();
+});
+uaCustom.value=store('potassium.ua')==='custom'?(store('potassium.uaCustom')||''):'';
+uaCustom.addEventListener('input',function(){
+  var v=uaCustom.value.replace(/[\r\n]+/g,' ').trim();
+  if(v){store('potassium.ua','custom');store('potassium.uaCustom',v);}
+  else{store('potassium.ua',null);store('potassium.uaCustom',null);}
+  uaShow();proxyChanged();
+});
+uaShow();
 /* ---- Settings > Roblox ---- */
 var relaySw=document.getElementById('sw-rbrelay');
 relaySw.setAttribute('aria-checked',store('potassium.robloxRelay')==='1'?'true':'false');
@@ -1926,13 +2133,27 @@ function searchAudius(term){
   return getJSON('https://api.audius.co/v1/tracks/search?app_name='+APP+'&limit=20&query='+encodeURIComponent(term))
     .then(function(r){return (r.data||[]).filter(playableAudius).map(fromAudius);});
 }
+function audiusUserArt(u,size){
+  if(server)return location.origin+'/mx/audius-user-art/'+u.id+'/'+size;
+  return u.profile_picture&&u.profile_picture[size]||'';
+}
+function searchArtists(term){
+  return getJSON('https://api.audius.co/v1/users/search?app_name='+APP+'&limit=8&query='+encodeURIComponent(term))
+    .then(function(r){return (r.data||[]).filter(function(u){return u&&u.id&&u.track_count>0;}).map(function(u){
+      return {id:u.id,name:u.name||u.handle,handle:u.handle,followers:u.follower_count||0,tracks:u.track_count||0,verified:!!u.is_verified,pic:audiusUserArt(u,'480x480')};
+    });});
+}
+function artistTracks(a){
+  return getJSON('https://api.audius.co/v1/users/'+a.id+'/tracks?app_name='+APP+'&limit=50&sort=plays')
+    .then(function(r){return (r.data||[]).filter(playableAudius).map(fromAudius);});
+}
 function trendingAudius(){
   return getJSON('https://api.audius.co/v1/tracks/trending?app_name='+APP+'&limit=24')
     .then(function(r){return (r.data||[]).filter(playableAudius).map(fromAudius);});
 }
 
 /* ---- results ---- */
-var results={full:[],preview:[]},filter='all',home=null,searchToken=0;
+var results={full:[],preview:[],artists:[]},filter='all',home=null,searchToken=0,artist=null,artistToken=0;
 function img(src){var i=document.createElement('img');i.alt='';i.loading='lazy';i.decoding='async';if(src)i.src=src;i.onerror=function(){i.removeAttribute('src');};return i;}
 function section(title,note){
   var s=document.createElement('section');s.className='mu-sec';
@@ -1972,8 +2193,52 @@ function rows(list){
   return g;
 }
 function msg(t){var p=document.createElement('p');p.className='mu-msg';p.textContent=t;return p;}
+function num(n){return n>=1e6?(n/1e6).toFixed(1).replace(/\.0$/,'')+'M':n>=1e3?(n/1e3).toFixed(1).replace(/\.0$/,'')+'K':String(n);}
+function artistCards(list){
+  var g=document.createElement('div');g.className='mu-cards';
+  list.forEach(function(a){
+    var c=document.createElement('button');c.type='button';c.className='mu-card mu-artist';
+    var cv=document.createElement('div');cv.className='mu-cv';cv.appendChild(img(a.pic));
+    var b=document.createElement('b');b.textContent=a.name+(a.verified?' ✓':'');
+    var s2=document.createElement('span');s2.textContent='Artist · '+num(a.followers)+' followers';
+    c.appendChild(cv);c.appendChild(b);c.appendChild(s2);
+    c.setAttribute('aria-label','Open artist '+a.name);
+    c.addEventListener('click',function(){openArtist(a);});
+    g.appendChild(c);
+  });
+  return g;
+}
+function openArtist(a){
+  var tok=++artistToken;
+  artist={info:a,tracks:null};render();window.scrollTo(0,0);
+  artistTracks(a).then(function(l){if(tok===artistToken&&artist){artist.tracks=l;render();}},function(){if(tok===artistToken&&artist){artist.tracks=[];artist.error=true;render();}});
+}
+function renderArtist(){
+  var a=artist.info,head=document.createElement('div');head.className='mu-ah';
+  var back=document.createElement('button');back.type='button';back.className='mu-back';
+  back.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg><span>Back</span>';
+  back.addEventListener('click',function(){artist=null;artistToken++;render();});
+  var pic=img(a.pic);pic.className='mu-ah-pic';
+  var t=document.createElement('div');t.className='mu-ah-t';
+  var k=document.createElement('span');k.textContent=a.verified?'Verified artist':'Artist';
+  var h=document.createElement('h3');h.textContent=a.name;
+  var m=document.createElement('p');m.textContent=num(a.followers)+' followers · '+a.tracks+' tracks · full songs from Audius';
+  t.appendChild(k);t.appendChild(h);t.appendChild(m);
+  head.appendChild(back);head.appendChild(pic);head.appendChild(t);
+  body.appendChild(head);
+  var sec=section('Popular','');
+  if(artist.tracks===null)sec.appendChild(msg('Loading songs…'));
+  else if(!artist.tracks.length)sec.appendChild(msg(artist.error?'Couldn’t load this artist’s songs.':'No songs to play from this artist.'));
+  else{
+    var all=document.createElement('button');all.type='button';all.className='mu-playall';all.innerHTML=ICON.play+'<span>Play</span>';
+    all.addEventListener('click',function(){playFrom(artist.tracks,0);});
+    sec.appendChild(all);sec.appendChild(rows(artist.tracks));
+  }
+  body.appendChild(sec);markPlaying();
+}
 function render(){
   body.textContent='';
+  if(artist){renderArtist();return;}
   if(!query){
     var s=section('Trending full songs','Fresh from Audius, where artists share full tracks for free.');
     if(home===null)s.appendChild(msg('Loading…'));
@@ -1987,6 +2252,10 @@ function render(){
     var p=section('Songs','30-second previews from Apple’s music catalog.');
     p.appendChild(results.preview.length?rows(results.preview):msg('No previews found.'));
     body.appendChild(p);any=any||results.preview.length;
+  }
+  if(filter!=='preview'&&results.artists&&results.artists.length){
+    var ar=section('Artists','Artists on Audius. Open one to play their full songs.');
+    ar.appendChild(artistCards(results.artists));body.appendChild(ar);
   }
   if(filter!=='preview'){
     var f=section('Full songs','Complete tracks from Audius.');
@@ -2005,18 +2274,18 @@ var typing=null;
 q.addEventListener('input',function(){clearTimeout(typing);typing=setTimeout(function(){run(q.value);},450);});
 function run(v){
   v=v.trim();if(v===query&&!results.error)return;
-  query=v;var tok=++searchToken;
+  query=v;var tok=++searchToken;artist=null;artistToken++;
   if(!v){render();return;}
-  results={full:[],preview:[],loading:true};render();
-  Promise.allSettled([searchItunes(v),searchAudius(v)]).then(function(r){
+  results={full:[],preview:[],artists:[],loading:true};render();
+  Promise.allSettled([searchItunes(v),searchAudius(v),searchArtists(v)]).then(function(r){
     if(tok!==searchToken)return;
-    results={preview:r[0].status==='fulfilled'?r[0].value:[],full:r[1].status==='fulfilled'?r[1].value:[]};
+    results={preview:r[0].status==='fulfilled'?r[0].value:[],full:r[1].status==='fulfilled'?r[1].value:[],artists:r[2].status==='fulfilled'?r[2].value:[]};
     if(r[0].status==='rejected'&&r[1].status==='rejected')results.error=(r[0].reason&&r[0].reason.message)||'network error';
     render();
   });
 }
 chips.addEventListener('click',function(e){
-  var c=e.target.closest('.mu-chip');if(!c)return;filter=c.dataset.f;
+  var c=e.target.closest('.mu-chip');if(!c)return;filter=c.dataset.f;artist=null;artistToken++;
   Array.prototype.forEach.call(chips.children,function(x){x.setAttribute('aria-selected',x===c?'true':'false');});
   render();
 });
@@ -2140,7 +2409,7 @@ lyBtn.addEventListener('click',function(){
 function showBar(){bar.hidden=view.hidden||!track;if(bar.hidden)lyBox.hidden=true;}
 function onView(){
   showBar();
-  if(view.hidden){lyBox.hidden=true;lyBtn.setAttribute('aria-pressed','false');return;}
+  if(view.hidden){lyBox.hidden=true;lyBtn.setAttribute('aria-pressed','false');if(!audio.paused)audio.pause();return;}
   if(home===null&&!onView.started){
     onView.started=true;render();
     trendingAudius().then(function(l){home=l;if(!query)render();},function(){home=[];if(!query)render();});

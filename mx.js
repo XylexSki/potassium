@@ -3,6 +3,7 @@
 //
 //   /mx/<host>/<path>             only the music and lyrics hosts listed below
 //   /mx/audius-art/<id>/<size>    a track's cover art, looked up through Audius' API
+//   /mx/audius-user-art/<id>/<size>  an artist's profile picture, the same way
 //                                 (Audius serves art from many different hosts)
 //
 // Audio is streamed with Range support so seeking works.
@@ -53,14 +54,15 @@ async function pipeUpstream(req, res, url, extraHeaders = {}) {
   Readable.fromWeb(upstream.body).on("error", () => res.destroy()).pipe(res);
 }
 
-async function audiusArt(req, res, id, size) {
+async function audiusArt(req, res, id, size, kind = "tracks") {
   if (!/^[A-Za-z0-9]{1,16}$/.test(id) || !ART_SIZES.has(size)) return fail(res, 404, "Not found");
-  const key = `${id}/${size}`;
+  const key = `${kind}/${id}/${size}`;
   let hit = artCache.get(key);
   if (!hit || Date.now() - hit.at > ART_TTL) {
     try {
-      const r = await fetch(`https://api.audius.co/v1/tracks/${id}?app_name=potassium`, { headers: { "user-agent": USER_AGENT } });
-      const art = r.ok ? (await r.json())?.data?.artwork : null;
+      const r = await fetch(`https://api.audius.co/v1/${kind}/${id}?app_name=potassium`, { headers: { "user-agent": USER_AGENT } });
+      const data = r.ok ? (await r.json())?.data : null;
+      const art = kind === "users" ? data?.profile_picture : data?.artwork;
       const url = art?.[size];
       if (typeof url !== "string" || !/^https:\/\//.test(url)) return fail(res, 404, "No artwork");
       // the same file is also kept on "mirror" hosts; try those if the first one is slow or down
@@ -109,8 +111,8 @@ export async function handleMx(req, res, next) {
     return res.end();
   }
   const rest = req.url.slice(MX_PREFIX.length);
-  const art = /^audius-art\/([^/?#]+)\/([^/?#]+)/.exec(rest);
-  if (art) return audiusArt(req, res, art[1], art[2]);
+  const art = /^audius-(user-)?art\/([^/?#]+)\/([^/?#]+)/.exec(rest);
+  if (art) return audiusArt(req, res, art[2], art[3], art[1] ? "users" : "tracks");
   const host = rest.split(/[/?#]/, 1)[0];
   if (!HOSTS.some((pattern) => pattern.test(host))) return fail(res, 404, "Not found");
   return pipeUpstream(req, res, `https://${rest}`);
