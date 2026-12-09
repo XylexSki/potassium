@@ -14,7 +14,17 @@
 // roblox.com's Play button opens this page (integrations/scramjet/plugin.ts).
 
 const ROOT = new URL("./", import.meta.url);
-const ENGINE_BASE = new URL("engine", ROOT).href;
+// Potassium: Settings > Roblox > "Route gameplay through Potassium" (experimental).
+// engine-relay/ serves the same engine with webblox/relay.js in front of
+// WebClient.js, which sends game-server traffic through this site's /blox-relay.
+const RELAY_GAMEPLAY = (() => {
+  try {
+    return localStorage.getItem("potassium.robloxRelay") === "1";
+  } catch {
+    return false;
+  }
+})();
+const ENGINE_BASE = new URL(RELAY_GAMEPLAY ? "engine-relay" : "engine", ROOT).href;
 const WISP_KEY = "blox.wisp";
 const JAR_KEY = "blox.cookies";
 const MANUAL_KEY = "blox.manual";

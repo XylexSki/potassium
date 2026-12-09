@@ -210,6 +210,7 @@ html.no-motion *{transition:none!important;scroll-behavior:auto!important}
 @media(max-width:760px){.st{padding:18px 16px 48px}.st-row{flex-direction:column;align-items:flex-start}}
 #st-misc .st-row,#st-general .st-row,#st-roblox .st-row{border-bottom:0}
 #st-roblox .st-row{padding:14px 0}
+.st-tag{display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);font:600 11px var(--sans);letter-spacing:.04em;text-transform:uppercase;vertical-align:2px}
 #st-roblox .st-msg{margin-top:0}
 .st-msg:empty{display:none}
 .st-msg.ok{color:var(--text);padding-left:12px;border-left:2px solid var(--accent)}
@@ -361,6 +362,95 @@ html.no-motion *{transition:none!important;scroll-behavior:auto!important}
 .rbw-check{display:flex;align-items:center;gap:8px;margin-top:18px;color:var(--muted);font-size:14px;cursor:pointer}
 .rbw-check input{width:16px;height:16px;accent-color:var(--accent)}
 .rbw-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px;flex-wrap:wrap}
+/* ---- Music tab ---- */
+.mu{max-width:1400px;margin:0 auto;padding:22px 28px 130px}
+.mu-top{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.mu-title{font:700 18px var(--sans);letter-spacing:-.01em;margin:0 8px 0 0}
+.mu-search{position:relative;flex:1 1 320px;max-width:560px}
+.mu-search svg{position:absolute;left:16px;top:50%;width:18px;height:18px;margin-top:-9px;fill:none;stroke:var(--muted);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.mu-search input{width:100%;height:48px;padding:0 18px 0 46px;background:var(--panel);border:1px solid var(--line);border-radius:999px;color:var(--text);font:500 15px var(--sans);transition:border-color .2s,background .2s}
+.mu-search input:hover{background:var(--panel2)}
+.mu-search input:focus{outline:0;border-color:var(--muted)}
+.mu-search input::placeholder{color:var(--muted)}
+.mu-chips{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}
+.mu-chip{height:34px;padding:0 16px;border:0;border-radius:999px;background:var(--panel2);color:var(--text);font:600 14px var(--sans);cursor:pointer;transition:background .2s,color .2s}
+.mu-chip:hover{background:var(--line)}
+.mu-chip[aria-selected="true"]{background:var(--accent);color:var(--accent-ink)}
+.mu-body{margin-top:26px}
+.mu-sec{margin-bottom:34px;padding:0;border-top:0}
+.mu-sec h3{font:700 22px var(--sans);letter-spacing:-.02em;margin-bottom:6px}
+.mu-sec .mu-note{color:var(--muted);font-size:14px;margin-bottom:14px}
+.mu-msg{color:var(--muted);padding:48px 0;text-align:center}
+.mu-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:18px}
+.mu-card{position:relative;padding:12px;border-radius:12px;background:transparent;border:0;color:inherit;text-align:left;cursor:pointer;transition:background .25s}
+.mu-card:hover,.mu-card:focus-visible{background:var(--panel)}
+.mu-card .mu-cv{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;background:var(--panel2);box-shadow:0 8px 24px -10px rgba(0,0,0,.6)}
+.mu-card img{width:100%;height:100%;object-fit:cover;display:block}
+.mu-card b{display:block;margin-top:10px;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mu-card span{display:block;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mu-fab{position:absolute;right:10px;bottom:10px;width:46px;height:46px;display:grid;place-items:center;border-radius:50%;background:var(--accent);color:var(--accent-ink);box-shadow:0 8px 18px -6px rgba(0,0,0,.6);opacity:0;transform:translateY(8px);transition:opacity .25s,transform .25s}
+.mu-card:hover .mu-fab,.mu-card:focus-visible .mu-fab,.mu-card.playing .mu-fab{opacity:1;transform:none}
+.mu-fab svg,.mu-play svg{width:20px;height:20px;fill:currentColor;stroke:none}
+.mu-rows{display:flex;flex-direction:column}
+.mu-row{display:grid;grid-template-columns:32px 44px minmax(0,1fr) minmax(0,.7fr) auto 52px;align-items:center;gap:14px;padding:6px 12px;border-radius:8px;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer;font:inherit}
+.mu-row:hover,.mu-row:focus-visible{background:var(--panel)}
+.mu-row .mu-n{color:var(--muted);font:500 14px var(--mono);text-align:right}
+.mu-row img{width:44px;height:44px;border-radius:4px;object-fit:cover;background:var(--panel2)}
+.mu-row .mu-tt{min-width:0}
+.mu-row .mu-tt b{display:block;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mu-row .mu-tt span,.mu-row .mu-al,.mu-row .mu-d{color:var(--muted);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mu-row .mu-d{text-align:right;font-family:var(--mono);font-size:13px}
+.mu-row.playing .mu-tt b,.mu-row.playing .mu-n{color:#7ee2a8}
+.mu-badge{font:600 11px var(--sans);letter-spacing:.04em;text-transform:uppercase;padding:3px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.mu-badge.full{color:var(--text)}
+.mu-bar{position:fixed;left:var(--side);right:0;bottom:0;z-index:20;height:88px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr);align-items:center;gap:16px;padding:0 18px;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(14px);border-top:1px solid var(--line)}
+.mu-bar[hidden]{display:none}
+.mu-now{display:flex;align-items:center;gap:12px;min-width:0}
+.mu-now img{width:56px;height:56px;border-radius:6px;object-fit:cover;background:var(--panel2);flex:none}
+.mu-now-t{min-width:0}
+.mu-now-t b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mu-now-t span{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mu-mid{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
+.mu-ctl{display:flex;align-items:center;gap:18px}
+.mu-ib{width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;color:var(--muted);cursor:pointer;transition:color .2s,transform .2s}
+.mu-ib:hover{color:var(--text);transform:scale(1.06)}
+.mu-ib svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mu-ib#mu-prev svg,.mu-ib#mu-next svg{fill:currentColor}
+.mu-ib[aria-pressed="true"]{color:#7ee2a8}
+.mu-play{width:40px;height:40px;display:grid;place-items:center;border:0;border-radius:50%;background:var(--accent);color:var(--accent-ink);cursor:pointer;transition:transform .2s}
+.mu-play:hover{transform:scale(1.06)}
+.mu-prog{display:flex;align-items:center;gap:10px;width:100%;max-width:620px;font:500 12px var(--mono);color:var(--muted)}
+.mu-prog span{flex:none;min-width:3.2em;text-align:center}
+.mu-right{display:flex;align-items:center;justify-content:flex-end;gap:6px}
+.mu-range{flex:1;min-width:0;height:16px;background:transparent;-webkit-appearance:none;appearance:none;cursor:pointer;--fill:0%}
+.mu-range:focus{outline:0}
+.mu-range::-webkit-slider-runnable-track{height:4px;border-radius:99px;background:linear-gradient(to right,var(--text) var(--fill),var(--line) var(--fill))}
+.mu-range::-moz-range-track{height:4px;border-radius:99px;background:linear-gradient(to right,var(--text) var(--fill),var(--line) var(--fill))}
+.mu-range::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;margin-top:-4px;border-radius:50%;background:var(--text);opacity:0;transition:opacity .2s}
+.mu-range::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;background:var(--text)}
+.mu-range:hover::-webkit-slider-thumb,.mu-range:focus-visible::-webkit-slider-thumb{opacity:1}
+.mu-vol{flex:0 1 110px}
+.mu-lyrics{position:fixed;top:65px;left:var(--side);right:0;bottom:88px;z-index:19;overflow:auto;padding:36px clamp(20px,6vw,90px) 40vh;background:linear-gradient(180deg,#1d2a24 0,var(--bg) 70%)}
+.mu-lyrics[hidden]{display:none}
+.mu-ly-head b{display:block;font:700 20px var(--sans)}
+.mu-ly-head span{color:var(--muted)}
+.mu-ly-lines{margin-top:28px}
+.mu-ly-lines p{font:700 clamp(22px,3vw,32px)/1.35 var(--sans);letter-spacing:-.01em;color:color-mix(in srgb,var(--text) 38%,transparent);margin:0 0 14px;transition:color .3s}
+.mu-ly-lines.synced p{cursor:pointer}
+.mu-ly-lines.synced p:hover{color:color-mix(in srgb,var(--text) 70%,transparent)}
+.mu-ly-lines p.on,.mu-ly-lines.plain p{color:var(--text)}
+.mu-ly-lines p.past{color:color-mix(in srgb,var(--text) 62%,transparent)}
+.mu-ly-lines p.mu-ly-gap{height:10px;margin:0}
+.mu-ly-lines .mu-ly-note{font:500 14px var(--sans);color:var(--muted);margin-bottom:22px}
+@media(max-width:760px){
+  .mu{padding:18px 16px 170px}
+  .mu-row{grid-template-columns:44px minmax(0,1fr) auto;gap:10px}
+  .mu-row .mu-n,.mu-row .mu-al,.mu-row .mu-d{display:none}
+  .mu-bar{height:auto;grid-template-columns:minmax(0,1fr) auto;padding:10px 12px;gap:8px 10px}
+  .mu-mid{grid-column:1/-1;order:3}
+  .mu-vol,#mu-mute{display:none}
+  .mu-lyrics{bottom:130px}
+}
 </style>
 <script>
 try{var _t=localStorage.getItem('potassium.theme');if(_t&&_t!=='default')document.documentElement.setAttribute('data-theme',_t);}catch(e){}
@@ -396,7 +486,7 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
 <a class="logo" href="#home" data-view="home"><svg viewBox="0 0 100 100" aria-hidden="true"><polygon points="50,3 91,26.5 91,73.5 50,97 9,73.5 9,26.5" fill="currentColor"/><polygon points="50,17 79,33.5 79,66.5 50,83 21,66.5 21,33.5" fill="var(--icon-bg)"/><g fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><polyline points="39,40 29,50 39,60"/><polyline points="61,40 71,50 61,60"/><line x1="55" y1="35" x2="45" y2="65"/></g></svg>Potassium</a>
 </div></header>
 
-<aside class="sidebar" aria-label="Sidebar"><span class="sb-ind" aria-hidden="true"></span><a href="#home" data-view="home" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Home</span></a><a href="#g" data-view="games"><svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" x2="10" y1="11" y2="11"/><line x1="8" x2="8" y1="9" y2="13"/><line x1="15" x2="15.01" y1="12" y2="12"/><line x1="18" x2="18.01" y1="10" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"/></svg><span>Gаｍеs</span></a><a href="#b" data-view="browser"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg><span>Browser</span></a><a href="#r" data-view="roblox"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 22V7a1 1 0 0 0-1-1H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5a1 1 0 0 0-1-1H2"/><rect x="14" y="2" width="8" height="8" rx="1"/></svg><span>Roblox</span></a><a href="#s" data-view="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg><span>Settings</span></a></aside>
+<aside class="sidebar" aria-label="Sidebar"><span class="sb-ind" aria-hidden="true"></span><a href="#home" data-view="home" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Home</span></a><a href="#g" data-view="games"><svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" x2="10" y1="11" y2="11"/><line x1="8" x2="8" y1="9" y2="13"/><line x1="15" x2="15.01" y1="12" y2="12"/><line x1="18" x2="18.01" y1="10" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"/></svg><span>Gаｍеs</span></a><a href="#b" data-view="browser"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg><span>Browser</span></a><a href="#m" data-view="music"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span>Music</span></a><a href="#r" data-view="roblox"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 22V7a1 1 0 0 0-1-1H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5a1 1 0 0 0-1-1H2"/><rect x="14" y="2" width="8" height="8" rx="1"/></svg><span>Roblox</span></a><a href="#s" data-view="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg><span>Settings</span></a></aside>
 
 <main id="top">
 <div class="view" id="view-home">
@@ -472,6 +562,50 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
   <div class="bw-pop" id="bw-pop" hidden></div>
   <div class="bw-views" id="bw-views"></div>
 </div>
+<div class="view" id="view-music" hidden>
+<div class="mu" id="mu">
+  <div class="mu-top">
+    <h2 class="mu-title">Music</h2>
+    <form class="mu-search" id="mu-form" role="search" autocomplete="off">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+      <input type="search" id="mu-q" placeholder="What do you want to listen to?" aria-label="Search songs and artists" spellcheck="false">
+    </form>
+  </div>
+  <div class="mu-chips" id="mu-chips" role="tablist">
+    <button type="button" class="mu-chip" data-f="all" aria-selected="true">All</button>
+    <button type="button" class="mu-chip" data-f="full" aria-selected="false">Full songs</button>
+    <button type="button" class="mu-chip" data-f="preview" aria-selected="false">Previews</button>
+  </div>
+  <div class="mu-body" id="mu-body"></div>
+</div>
+</div>
+<div class="mu-lyrics" id="mu-lyrics" hidden aria-label="Lyrics">
+  <div class="mu-ly-head"><b id="mu-ly-title"></b><span id="mu-ly-artist"></span></div>
+  <div class="mu-ly-lines" id="mu-ly-lines"></div>
+</div>
+<div class="mu-bar" id="mu-bar" hidden>
+  <div class="mu-now">
+    <img id="mu-art" alt="">
+    <div class="mu-now-t"><b id="mu-t"></b><span id="mu-a"></span></div>
+  </div>
+  <div class="mu-mid">
+    <div class="mu-ctl">
+      <button type="button" class="mu-ib" id="mu-prev" aria-label="Previous"><svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" x2="5" y1="19" y2="5"/></svg></button>
+      <button type="button" class="mu-play" id="mu-play" aria-label="Play"></button>
+      <button type="button" class="mu-ib" id="mu-next" aria-label="Next"><svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" x2="19" y1="5" y2="19"/></svg></button>
+    </div>
+    <div class="mu-prog">
+      <span id="mu-cur">0:00</span>
+      <input type="range" class="mu-range" id="mu-seek" min="0" max="1000" value="0" aria-label="Seek">
+      <span id="mu-dur">0:00</span>
+    </div>
+  </div>
+  <div class="mu-right">
+    <button type="button" class="mu-ib" id="mu-ly-btn" aria-label="Lyrics" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m11 7.601-5.994 8.19a1 1 0 0 0 .1 1.298l.817.818a1 1 0 0 0 1.314.087L15.09 12"/><path d="M16.5 21.174C15.5 20.5 14.372 20 13 20c-2.058 0-3.928 2.356-6 2-2.072-.356-2.775-3.369-1.5-4.5"/><circle cx="16" cy="7" r="5"/></svg></button>
+    <button type="button" class="mu-ib" id="mu-mute" aria-label="Mute"></button>
+    <input type="range" class="mu-range mu-vol" id="mu-vol" min="0" max="100" value="80" aria-label="Volume">
+  </div>
+</div>
 <div class="view" id="view-roblox" hidden>
 <div class="rb">
   <div class="rb-home">
@@ -546,6 +680,11 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
           <output id="st-rbmem-val" for="st-rbmem"></output>
         </div>
       </div>
+      <div class="st-row">
+        <div><b>Route gameplay through Potassium <span class="st-tag">Experimental</span></b><p>Sends Roblox game traffic through Potassium’s server, for networks that block Roblox. Expect more lag, and it may not connect at all. It needs Potassium running on its own server. Takes effect the next time you join a game.</p></div>
+        <button type="button" class="st-switch" id="sw-rbrelay" role="switch" aria-checked="false" aria-label="Route Roblox gameplay through Potassium"><i></i></button>
+      </div>
+      <p class="st-msg" id="st-rbrelay-msg" role="status"></p>
       <div class="st-row st-stack">
         <div><b>Roblox Wisp server</b><p>Roblox’s sign-in, search and join requests go through this server. Leave it empty to use Potassium’s own server.</p></div>
         <div class="st-wisp">
@@ -576,7 +715,7 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
     <div class="rbw-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg></div>
     <h2 id="rbw-title">Before you play Roblox here</h2>
     <div id="rbw-body">
-      <p><b>Your account could be banned.</b> This isn’t Roblox’s official app or website, and Roblox may take action against accounts it thinks are using an unofficial client, up to and including a ban. Use an account you wouldn’t mind having action taken against :p</p>
+      <p><b>Your account could be banned.</b> This isn’t Roblox’s official app or website, and Roblox may take action against accounts it thinks are using an unofficial client, up to and including a ban. Use an account you wouldn’t mind losing.</p>
       <p><b>It can be unstable on low-end devices.</b> Devices with less than 4 GB of memory available to the browser, such as many Chromebooks, may freeze, crash or fail to load games.</p>
       <p class="rbw-device" id="rbw-device" hidden></p>
     </div>
@@ -607,7 +746,7 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
 /* Tabs: any sidebar/link element with data-view="name" switches to <div class="view" id="view-name">.
    New tabs only need a link + a matching view; the animation and sliding highlight are automatic. */
 (function(){
-var ALIAS={g:'games',s:'settings',b:'browser',r:'roblox'},SHORT={games:'g',settings:'s',browser:'b',roblox:'r'};
+var ALIAS={g:'games',s:'settings',b:'browser',r:'roblox',m:'music'},SHORT={games:'g',settings:'s',browser:'b',roblox:'r',music:'m'};
 function fromHash(h){return ALIAS[h]||h;}
 function toHash(v){return SHORT[v]||v;}
 var views={},current=null,token=0,
@@ -1543,6 +1682,28 @@ var gsel=document.getElementById('st-gamemode');
 gsel.value=store('potassium.gameMode')||store('potassium.luminMode')||'auto';
 gsel.addEventListener('change',function(){store('potassium.gameMode',gsel.value);store('potassium.luminMode',null);store('potassium.gameBlocked',null);store('potassium.luminBlocked',null);});
 /* ---- Settings > Roblox ---- */
+var relaySw=document.getElementById('sw-rbrelay');
+relaySw.setAttribute('aria-checked',store('potassium.robloxRelay')==='1'?'true':'false');
+relaySw.addEventListener('click',function(){
+  var on=relaySw.getAttribute('aria-checked')!=='true';
+  relaySw.setAttribute('aria-checked',on?'true':'false');
+  store('potassium.robloxRelay',on?'1':null);
+  relayCheck();
+});
+/* ask the server whether it can run the relay */
+var relayMsg=document.getElementById('st-rbrelay-msg');
+function relayCheck(){
+  if(relaySw.getAttribute('aria-checked')!=='true'){relayMsg.className='st-msg';relayMsg.textContent='';return;}
+  if(!/^https?:$/.test(location.protocol)){relayMsg.className='st-msg none';relayMsg.textContent='This needs Potassium running on its own server.';return;}
+  relayMsg.className='st-msg none';relayMsg.textContent='Checking the server…';
+  fetch('/blox-relay/status',{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(s){
+    if(!s){relayMsg.className='st-msg none';relayMsg.textContent='This server doesn’t have the gameplay relay. Update Potassium on your host.';}
+    else if(!s.library){relayMsg.className='st-msg none';relayMsg.textContent='The relay’s WebTransport library didn’t install on this server, so gameplay can’t be relayed here.';}
+    else if(!s.udp){relayMsg.className='st-msg none';relayMsg.textContent='This server can’t send UDP traffic, which the connection to Roblox’s game servers needs. Gameplay probably won’t connect on this host.';}
+    else{relayMsg.className='st-msg ok';relayMsg.textContent='The server is ready to relay gameplay.';}
+  }).catch(function(){relayMsg.className='st-msg none';relayMsg.textContent='Couldn’t reach Potassium’s server.';});
+}
+relayCheck();
 var rbIn=document.getElementById('st-rbwisp'),rbMsg=document.getElementById('st-rbwisp-msg');
 rbIn.value=store('blox.wisp')||'';
 rbIn.placeholder=window.__defaultWisp();
@@ -1714,6 +1875,280 @@ function onView(){
 }
 new MutationObserver(onView).observe(view,{attributes:true,attributeFilter:['hidden']});
 onView();
+})();
+</script>
+<script>
+/* ---- Music tab ----
+   Search: Apple's public song search (30-second previews) and Audius (full songs).
+   Lyrics: LRCLIB. Everything goes through Potassium's server (/mx/) when the site runs on it,
+   so it still loads where those services are blocked. */
+(function(){
+var $=function(id){return document.getElementById(id);};
+var view=$('view-music'),form=$('mu-form'),q=$('mu-q'),chips=$('mu-chips'),body=$('mu-body'),
+    bar=$('mu-bar'),art=$('mu-art'),tEl=$('mu-t'),aEl=$('mu-a'),playBtn=$('mu-play'),seek=$('mu-seek'),
+    curEl=$('mu-cur'),durEl=$('mu-dur'),vol=$('mu-vol'),muteBtn=$('mu-mute'),lyBtn=$('mu-ly-btn'),
+    lyBox=$('mu-lyrics'),lyLines=$('mu-ly-lines'),lyTitle=$('mu-ly-title'),lyArtist=$('mu-ly-artist');
+var reduced=window.__reduced,APP='potassium';
+var ICON={
+  play:'<svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"/></svg>',
+  pause:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></svg>',
+  vol:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></svg>',
+  mute:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/></svg>'
+};
+var server=location.protocol==='http:'||location.protocol==='https:';
+function mx(u){return server&&u?location.origin+'/mx/'+u.replace(/^https:\/\//,''):u;}
+function getJSON(u){return fetch(mx(u)).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();});}
+function fmt(s){s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
+function store(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);}catch(e){}return null;}
+
+/* ---- catalog ---- */
+function fromItunes(x){
+  var a=String(x.artworkUrl100||'');
+  return {key:'it'+x.trackId,source:'itunes',preview:true,title:x.trackName,artist:x.artistName,album:x.collectionName||'',
+    art:mx(a.replace('100x100bb','200x200bb')),artBig:mx(a.replace('100x100bb','600x600bb')),
+    duration:(x.trackTimeMillis||0)/1000,stream:mx(x.previewUrl)};
+}
+function audiusArt(d,size){
+  if(server)return location.origin+'/mx/audius-art/'+d.id+'/'+size;
+  return d.artwork&&d.artwork[size]||'';
+}
+function fromAudius(d){
+  return {key:'au'+d.id,source:'audius',preview:false,title:d.title,artist:d.user&&d.user.name||'',album:'',
+    art:audiusArt(d,'150x150'),artBig:audiusArt(d,'480x480'),duration:d.duration||0,
+    stream:mx('https://api.audius.co/v1/tracks/'+d.id+'/stream?app_name='+APP)};
+}
+function playableAudius(d){return d&&d.id&&d.is_streamable!==false&&!d.is_stream_gated&&!d.is_delete;}
+function searchItunes(term){
+  return getJSON('https://itunes.apple.com/search?media=music&entity=song&limit=25&term='+encodeURIComponent(term))
+    .then(function(r){return (r.results||[]).filter(function(x){return x.previewUrl;}).map(fromItunes);});
+}
+function searchAudius(term){
+  return getJSON('https://api.audius.co/v1/tracks/search?app_name='+APP+'&limit=20&query='+encodeURIComponent(term))
+    .then(function(r){return (r.data||[]).filter(playableAudius).map(fromAudius);});
+}
+function trendingAudius(){
+  return getJSON('https://api.audius.co/v1/tracks/trending?app_name='+APP+'&limit=24')
+    .then(function(r){return (r.data||[]).filter(playableAudius).map(fromAudius);});
+}
+
+/* ---- results ---- */
+var results={full:[],preview:[]},filter='all',home=null,searchToken=0;
+function img(src){var i=document.createElement('img');i.alt='';i.loading='lazy';i.decoding='async';if(src)i.src=src;i.onerror=function(){i.removeAttribute('src');};return i;}
+function section(title,note){
+  var s=document.createElement('section');s.className='mu-sec';
+  var h=document.createElement('h3');h.textContent=title;s.appendChild(h);
+  if(note){var n=document.createElement('p');n.className='mu-note';n.textContent=note;s.appendChild(n);}
+  return s;
+}
+function cards(list){
+  var g=document.createElement('div');g.className='mu-cards';
+  list.forEach(function(t,i){
+    var c=document.createElement('button');c.type='button';c.className='mu-card';c.dataset.key=t.key;
+    var cv=document.createElement('div');cv.className='mu-cv';cv.appendChild(img(t.artBig));
+    var fab=document.createElement('span');fab.className='mu-fab';fab.innerHTML=ICON.play;cv.appendChild(fab);
+    var b=document.createElement('b');b.textContent=t.title;var a=document.createElement('span');a.textContent=t.artist;
+    c.appendChild(cv);c.appendChild(b);c.appendChild(a);
+    c.setAttribute('aria-label','Play '+t.title+' by '+t.artist);
+    c.addEventListener('click',function(){playFrom(list,i);});
+    g.appendChild(c);
+  });
+  return g;
+}
+function rows(list){
+  var g=document.createElement('div');g.className='mu-rows';
+  list.forEach(function(t,i){
+    var r=document.createElement('button');r.type='button';r.className='mu-row';r.dataset.key=t.key;
+    var n=document.createElement('span');n.className='mu-n';n.textContent=i+1;
+    var tt=document.createElement('div');tt.className='mu-tt';
+    var b=document.createElement('b');b.textContent=t.title;var a=document.createElement('span');a.textContent=t.artist;tt.appendChild(b);tt.appendChild(a);
+    var al=document.createElement('span');al.className='mu-al';al.textContent=t.album;
+    var bd=document.createElement('span');bd.className='mu-badge'+(t.preview?'':' full');bd.textContent=t.preview?'Preview':'Full';
+    var d=document.createElement('span');d.className='mu-d';d.textContent=fmt(t.preview?30:t.duration);
+    [n,img(t.art),tt,al,bd,d].forEach(function(e){r.appendChild(e);});
+    r.setAttribute('aria-label','Play '+t.title+' by '+t.artist);
+    r.addEventListener('click',function(){playFrom(list,i);});
+    g.appendChild(r);
+  });
+  return g;
+}
+function msg(t){var p=document.createElement('p');p.className='mu-msg';p.textContent=t;return p;}
+function render(){
+  body.textContent='';
+  if(!query){
+    var s=section('Trending full songs','Fresh from Audius, where artists share full tracks for free.');
+    if(home===null)s.appendChild(msg('Loading…'));
+    else if(!home.length)s.appendChild(msg('Couldn’t load trending songs right now. Try searching instead.'));
+    else s.appendChild(cards(home));
+    body.appendChild(s);markPlaying();return;
+  }
+  if(results.loading){body.appendChild(msg('Searching…'));return;}
+  var any=false;
+  if(filter!=='full'){
+    var p=section('Songs','30-second previews from Apple’s music catalog.');
+    p.appendChild(results.preview.length?rows(results.preview):msg('No previews found.'));
+    body.appendChild(p);any=any||results.preview.length;
+  }
+  if(filter!=='preview'){
+    var f=section('Full songs','Complete tracks from Audius.');
+    f.appendChild(results.full.length?rows(results.full):msg('No full songs found.'));
+    body.appendChild(f);any=any||results.full.length;
+  }
+  if(!any&&results.error)body.insertBefore(msg('Search failed: '+results.error),body.firstChild);
+  markPlaying();
+  if(!reduced.matches)Array.prototype.forEach.call(body.querySelectorAll('.mu-row,.mu-card'),function(e,i){
+    if(i<30)e.animate([{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:300,delay:i*15,easing:'cubic-bezier(.22,1,.36,1)',fill:'backwards'});
+  });
+}
+var query='';
+form.addEventListener('submit',function(e){e.preventDefault();run(q.value);q.blur();});
+var typing=null;
+q.addEventListener('input',function(){clearTimeout(typing);typing=setTimeout(function(){run(q.value);},450);});
+function run(v){
+  v=v.trim();if(v===query&&!results.error)return;
+  query=v;var tok=++searchToken;
+  if(!v){render();return;}
+  results={full:[],preview:[],loading:true};render();
+  Promise.allSettled([searchItunes(v),searchAudius(v)]).then(function(r){
+    if(tok!==searchToken)return;
+    results={preview:r[0].status==='fulfilled'?r[0].value:[],full:r[1].status==='fulfilled'?r[1].value:[]};
+    if(r[0].status==='rejected'&&r[1].status==='rejected')results.error=(r[0].reason&&r[0].reason.message)||'network error';
+    render();
+  });
+}
+chips.addEventListener('click',function(e){
+  var c=e.target.closest('.mu-chip');if(!c)return;filter=c.dataset.f;
+  Array.prototype.forEach.call(chips.children,function(x){x.setAttribute('aria-selected',x===c?'true':'false');});
+  render();
+});
+
+/* ---- player ---- */
+var audio=new Audio();audio.preload='auto';
+var queue=[],index=-1,track=null;
+function markPlaying(){
+  Array.prototype.forEach.call(body.querySelectorAll('[data-key]'),function(e){e.classList.toggle('playing',!!track&&e.dataset.key===track.key);});
+}
+function setPlayIcon(){var on=!audio.paused;playBtn.innerHTML=on?ICON.pause:ICON.play;playBtn.setAttribute('aria-label',on?'Pause':'Play');}
+function setFill(el,pct){el.style.setProperty('--fill',pct+'%');}
+function playFrom(list,i){queue=list.slice();index=i;load(queue[index],true);}
+function load(t,autoplay){
+  if(!t)return;
+  track=t;audio.src=t.stream;audio.currentTime=0;
+  art.src=t.art||'';tEl.textContent=t.title;aEl.textContent=t.artist+(t.preview?' · Preview':'');
+  curEl.textContent='0:00';durEl.textContent=fmt(t.preview?30:t.duration);seek.value=0;setFill(seek,0);
+  showBar();markPlaying();
+  if(autoplay)audio.play().catch(function(){});
+  setPlayIcon();
+  if('mediaSession' in navigator){
+    try{navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:t.album,artwork:t.artBig?[{src:t.artBig,sizes:'600x600'}]:[]});}catch(e){}
+  }
+  loadLyrics(t);
+}
+function next(){if(!queue.length)return;index=(index+1)%queue.length;load(queue[index],true);}
+function prev(){if(!queue.length)return;if(audio.currentTime>3){audio.currentTime=0;return;}index=(index-1+queue.length)%queue.length;load(queue[index],true);}
+playBtn.addEventListener('click',function(){if(!track)return;if(audio.paused)audio.play().catch(function(){});else audio.pause();});
+$('mu-next').addEventListener('click',next);
+$('mu-prev').addEventListener('click',prev);
+audio.addEventListener('play',setPlayIcon);audio.addEventListener('pause',setPlayIcon);
+audio.addEventListener('ended',next);
+audio.addEventListener('loadedmetadata',function(){if(isFinite(audio.duration))durEl.textContent=fmt(audio.duration);});
+audio.addEventListener('error',function(){if(track){aEl.textContent='Couldn’t play this song. Skipping…';setTimeout(next,1500);}});
+var seeking=false;
+audio.addEventListener('timeupdate',function(){
+  var d=audio.duration||(track&&track.duration)||0;
+  curEl.textContent=fmt(audio.currentTime);
+  if(!seeking&&d){var v=Math.round(audio.currentTime/d*1000);seek.value=v;setFill(seek,v/10);}
+  syncLyrics(audio.currentTime);
+});
+seek.addEventListener('input',function(){seeking=true;setFill(seek,seek.value/10);var d=audio.duration||0;curEl.textContent=fmt(d*seek.value/1000);});
+seek.addEventListener('change',function(){var d=audio.duration||0;if(d)audio.currentTime=d*seek.value/1000;seeking=false;});
+function setVol(v){audio.volume=v/100;audio.muted=v==0;vol.value=v;setFill(vol,v);muteBtn.innerHTML=v==0?ICON.mute:ICON.vol;muteBtn.setAttribute('aria-label',v==0?'Unmute':'Mute');}
+var lastVol=+(store('potassium.musicVolume')||80);setVol(lastVol);
+vol.addEventListener('input',function(){setVol(+vol.value);if(+vol.value>0)lastVol=+vol.value;store('potassium.musicVolume',vol.value);});
+muteBtn.addEventListener('click',function(){setVol(+vol.value>0?0:(lastVol||80));});
+if('mediaSession' in navigator){
+  try{
+    navigator.mediaSession.setActionHandler('play',function(){audio.play();});
+    navigator.mediaSession.setActionHandler('pause',function(){audio.pause();});
+    navigator.mediaSession.setActionHandler('nexttrack',next);
+    navigator.mediaSession.setActionHandler('previoustrack',prev);
+  }catch(e){}
+}
+
+/* ---- lyrics (LRCLIB) ---- */
+var lyrics=[],synced=false,lyToken=0,lastLine=-1;
+function parseLrc(text){
+  var out=[];
+  String(text||'').split(/\r?\n/).forEach(function(line){
+    var tags=[],m,re=/\[(\d+):(\d+(?:\.\d+)?)\]/g,last=0;
+    while((m=re.exec(line))){tags.push(+m[1]*60+ +m[2]);last=re.lastIndex;}
+    var words=line.slice(last).trim();
+    tags.forEach(function(t){out.push({t:t,text:words});});
+  });
+  return out.sort(function(a,b){return a.t-b.t;});
+}
+function lyNote(t){var p=document.createElement('p');p.className='mu-ly-note';p.textContent=t;return p;}
+function showLyrics(note){
+  lyLines.textContent='';lastLine=-1;
+  lyLines.className='mu-ly-lines'+(synced?' synced':' plain');
+  if(note)lyLines.appendChild(lyNote(note));
+  lyrics.forEach(function(l,i){
+    var p=document.createElement('p');
+    if(!l.text&&!synced){p.className='mu-ly-gap';}else p.textContent=l.text||'♪';
+    if(synced)p.addEventListener('click',function(){audio.currentTime=l.t;audio.play().catch(function(){});});
+    lyLines.appendChild(p);l.el=p;
+  });
+  syncLyrics(audio.currentTime);
+}
+function loadLyrics(t){
+  var tok=++lyToken;lyrics=[];synced=false;
+  lyTitle.textContent=t.title;lyArtist.textContent=t.artist;
+  lyLines.className='mu-ly-lines plain';lyLines.textContent='';lyLines.appendChild(lyNote('Looking for lyrics…'));
+  var p='track_name='+encodeURIComponent(t.title)+'&artist_name='+encodeURIComponent(t.artist);
+  var exact=getJSON('https://lrclib.net/api/get?'+p+(t.album?'&album_name='+encodeURIComponent(t.album):'')+(t.duration?'&duration='+Math.round(t.duration):''))
+    .catch(function(){return getJSON('https://lrclib.net/api/search?'+p).then(function(list){
+      return (list||[]).filter(function(x){return x.syncedLyrics||x.plainLyrics;})[0]||null;
+    });});
+  exact.then(function(r){
+    if(tok!==lyToken)return;
+    if(!r||(!r.syncedLyrics&&!r.plainLyrics)){
+      lyLines.textContent='';lyLines.appendChild(lyNote(r&&r.instrumental?'This song is instrumental.':'No lyrics found for this song.'));return;
+    }
+    /* previews are a 30-second clip from the middle of the song, so their timing can't line up */
+    if(r.syncedLyrics&&!t.preview){synced=true;lyrics=parseLrc(r.syncedLyrics);showLyrics('');}
+    else{
+      synced=false;
+      lyrics=(r.plainLyrics||parseLrc(r.syncedLyrics).map(function(l){return l.text;}).join('\n')).split(/\r?\n/).map(function(x){return {text:x};});
+      showLyrics(t.preview?'This is a 30-second preview, so the lyrics won’t follow along.':'');
+    }
+  }).catch(function(){if(tok===lyToken){lyLines.textContent='';lyLines.appendChild(lyNote('Couldn’t load lyrics right now.'));}});
+}
+function syncLyrics(now){
+  if(!synced||!lyrics.length)return;
+  var i=-1;for(var k=0;k<lyrics.length;k++){if(lyrics[k].t<=now+0.25)i=k;else break;}
+  if(i===lastLine)return;lastLine=i;
+  lyrics.forEach(function(l,k){l.el.classList.toggle('on',k===i);l.el.classList.toggle('past',k<i);});
+  if(i>=0&&!lyBox.hidden){
+    var el=lyrics[i].el;lyBox.scrollTo({top:el.offsetTop-lyBox.clientHeight*0.35,behavior:reduced.matches?'auto':'smooth'});
+  }
+}
+lyBtn.addEventListener('click',function(){
+  var on=lyBox.hidden;lyBox.hidden=!on;lyBtn.setAttribute('aria-pressed',on?'true':'false');
+  if(on){lastLine=-1;syncLyrics(audio.currentTime);if(!reduced.matches)lyBox.animate([{opacity:0,transform:'translateY(16px)'},{opacity:1,transform:'none'}],{duration:260,easing:'cubic-bezier(.22,1,.36,1)'});}
+});
+
+/* ---- showing and hiding with the tab ---- */
+function showBar(){bar.hidden=view.hidden||!track;if(bar.hidden)lyBox.hidden=true;}
+function onView(){
+  showBar();
+  if(view.hidden){lyBox.hidden=true;lyBtn.setAttribute('aria-pressed','false');return;}
+  if(home===null&&!onView.started){
+    onView.started=true;render();
+    trendingAudius().then(function(l){home=l;if(!query)render();},function(){home=[];if(!query)render();});
+  }
+}
+new MutationObserver(onView).observe(view,{attributes:true,attributeFilter:['hidden']});
+onView();
+setPlayIcon();
 })();
 </script>
 </body>

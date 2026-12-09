@@ -1,0 +1,337 @@
+// /blox-relay: carries Roblox gameplay through this server (Settings > Roblox >
+// "Route gameplay through Potassium", experimental, off by default).
+//
+// The Roblox engine talks to its game servers (*.qdmux.roblox.com) over WebTransport,
+// which networks that block Roblox also block. With the option on, the Roblox page
+// swaps in a stand-in WebTransport (webblox/relay.js) that sends everything over one
+// WebSocket to this route. Here a real WebTransport client opens the connection to
+// Roblox and the two are joined.
+//
+// Messages on the WebSocket:
+//   text   {"t":"open","url":…,"hashes":[base64…]}   browser -> server, first message
+//          {"t":"close","code":n,"reason":…}          browser -> server
+//          {"t":"ready","maxDatagramSize":n}          server -> browser
+//          {"t":"closed","code":n,"reason":…}         server -> browser
+//          {"t":"error","message":…}                  server -> browser
+//   binary [type u8][stream id u32 big-endian][payload]
+//          1 datagram  2 open send stream  3 stream data  4 stream end
+//          5 stream reset (payload: error code u32)  6 incoming stream opened
+//          7 stop reading an incoming stream
+import { createSocket } from "node:dgram";
+import { WebSocketServer } from "ws";
+
+export const RELAY_PATH = "/blox-relay";
+
+// Only Roblox's game servers. BLOX_RELAY_TEST_HOSTS (comma-separated host names)
+// adds hosts for local testing only; leave it unset when hosting.
+const TEST_HOSTS = new Set(
+  String(process.env.BLOX_RELAY_TEST_HOSTS || "")
+    .split(",")
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean),
+);
+const MAX_SESSIONS = Number(process.env.BLOX_RELAY_MAX_SESSIONS) || 40;
+const MAX_FRAME = 1 << 20;
+const DATAGRAM_DROP_AT = 512 * 1024; // queued bytes on the WebSocket before datagrams are dropped
+const STREAM_PAUSE_AT = 4 * 1024 * 1024; // queued bytes before stream reading waits
+
+const T = { DATAGRAM: 1, OPEN: 2, DATA: 3, FIN: 4, RESET: 5, INCOMING: 6, STOP: 7 };
+
+let library = null;
+async function loadLibrary() {
+  if (!library) {
+    library = import("@fails-components/webtransport").then(async (mod) => {
+      await mod.quicheLoaded;
+      return mod;
+    });
+    library.catch(() => {
+      library = null;
+    });
+  }
+  return library;
+}
+
+function allowed(raw) {
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:") return null;
+  const host = url.hostname.toLowerCase();
+  if (host.endsWith(".qdmux.roblox.com") || TEST_HOSTS.has(host)) return url;
+  return null;
+}
+
+function frame(type, id, payload) {
+  const body = payload ? Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength) : Buffer.alloc(0);
+  const out = Buffer.allocUnsafe(5 + body.length);
+  out[0] = type;
+  out.writeUInt32BE(id >>> 0, 1);
+  body.copy(out, 5);
+  return out;
+}
+
+let active = 0;
+
+function relaySession(ws) {
+  let wt = null;
+  let opened = false;
+  let done = false;
+  let counted = false;
+  let nextIncoming = 1; // server-opened streams: odd ids
+  const sendStreams = new Map(); // id -> { writer, chain }
+  const incoming = new Map(); // id -> reader
+  let datagramWriter = null;
+
+  const sendJSON = (value) => {
+    if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(value));
+  };
+  const sendBin = (buf) => {
+    if (ws.readyState === ws.OPEN) ws.send(buf);
+  };
+  const waitForRoom = async () => {
+    while (ws.readyState === ws.OPEN && ws.bufferedAmount > STREAM_PAUSE_AT) {
+      await new Promise((r) => setTimeout(r, 15));
+    }
+  };
+
+  function finish(code, reason, error) {
+    if (done) return;
+    done = true;
+    if (counted) {
+      counted = false;
+      active--;
+    }
+    if (error) sendJSON({ t: "error", message: String(error).slice(0, 200) });
+    else sendJSON({ t: "closed", code: code >>> 0, reason: String(reason || "").slice(0, 200) });
+    try {
+      wt?.close({ closeCode: 0, reason: "" });
+    } catch {}
+    try {
+      ws.close(1000);
+    } catch {}
+  }
+
+  async function pumpDatagrams() {
+    const reader = wt.datagrams.readable.getReader();
+    try {
+      for (;;) {
+        const { value, done: end } = await reader.read();
+        if (end || done) return;
+        // Datagrams are allowed to get lost; drop them rather than build a backlog.
+        if (ws.bufferedAmount < DATAGRAM_DROP_AT) sendBin(frame(T.DATAGRAM, 0, value));
+      }
+    } catch {}
+  }
+
+  async function pumpIncoming() {
+    const streams = wt.incomingUnidirectionalStreams.getReader();
+    try {
+      for (;;) {
+        const { value: readable, done: end } = await streams.read();
+        if (end || done) return;
+        const id = nextIncoming;
+        nextIncoming += 2;
+        const reader = readable.getReader();
+        incoming.set(id, reader);
+        sendBin(frame(T.INCOMING, id));
+        (async () => {
+          try {
+            for (;;) {
+              await waitForRoom();
+              const { value, done: fin } = await reader.read();
+              if (done) return;
+              if (fin) {
+                sendBin(frame(T.FIN, id));
+                break;
+              }
+              for (let at = 0; at < value.byteLength; at += 65536) sendBin(frame(T.DATA, id, value.subarray(at, at + 65536)));
+            }
+          } catch (error) {
+            const code = Number.isInteger(error?.streamErrorCode) ? error.streamErrorCode : 0;
+            const payload = new Uint8Array(4);
+            new DataView(payload.buffer).setUint32(0, code >>> 0);
+            if (!done) sendBin(frame(T.RESET, id, payload));
+          } finally {
+            incoming.delete(id);
+          }
+        })();
+      }
+    } catch {}
+  }
+
+  async function open(message) {
+    const url = allowed(message.url);
+    if (!url) return finish(0, "", "That address isn't a Roblox game server.");
+    if (active >= MAX_SESSIONS) return finish(0, "", "The relay is busy. Try again in a minute.");
+    active++;
+    counted = true;
+    let mod;
+    try {
+      mod = await loadLibrary();
+    } catch {
+      active--;
+      counted = false;
+      done = true;
+      sendJSON({ t: "error", message: "This server can't run the gameplay relay (the WebTransport library isn't installed)." });
+      return ws.close(1011);
+    }
+    const hashes = (Array.isArray(message.hashes) ? message.hashes : [])
+      .filter((h) => typeof h === "string" && h.length <= 128)
+      .map((h) => ({ algorithm: "sha-256", value: Buffer.from(h, "base64") }));
+    try {
+      wt = new mod.WebTransport(url.href, {
+        ...(hashes.length ? { serverCertificateHashes: hashes } : {}),
+        requireUnreliable: true,
+      });
+    } catch (error) {
+      return finish(0, "", error?.message || error);
+    }
+    wt.closed.then(
+      (info) => finish(info?.closeCode ?? 0, info?.reason ?? ""),
+      (error) => finish(0, "", error?.message || "connection lost"),
+    );
+    try {
+      await wt.ready;
+    } catch (error) {
+      return finish(0, "", error?.message || "couldn't connect to the game server");
+    }
+    if (done) return;
+    datagramWriter = wt.datagrams.writable.getWriter();
+    const size = typeof wt.datagrams.maxDatagramSize === "number" ? wt.datagrams.maxDatagramSize : 1200;
+    sendJSON({ t: "ready", maxDatagramSize: size });
+    pumpDatagrams();
+    pumpIncoming();
+  }
+
+  function onBinary(buf) {
+    if (!wt || done || buf.length < 5 || buf.length > MAX_FRAME) return;
+    const type = buf[0];
+    const id = buf.readUInt32BE(1);
+    const payload = buf.subarray(5);
+    if (type === T.DATAGRAM) {
+      datagramWriter?.write(new Uint8Array(payload)).catch(() => {});
+    } else if (type === T.OPEN) {
+      if (id % 2 !== 0 || sendStreams.has(id)) return;
+      const entry = { writer: null, chain: null };
+      entry.chain = wt.createUnidirectionalStream().then((stream) => {
+        entry.writer = stream.getWriter();
+        return entry.writer;
+      });
+      entry.chain.catch(() => {});
+      sendStreams.set(id, entry);
+    } else if (type === T.DATA || type === T.FIN || type === T.RESET) {
+      const entry = sendStreams.get(id);
+      if (!entry) return;
+      const bytes = new Uint8Array(payload);
+      entry.chain = entry.chain
+        .then(async (writer) => {
+          if (type === T.DATA) await writer.write(bytes);
+          else if (type === T.FIN) await writer.close();
+          else await writer.abort();
+          return writer;
+        })
+        .catch((error) => {
+          if (type !== T.RESET && !done) {
+            const p = new Uint8Array(4);
+            sendBin(frame(T.RESET, id, p));
+          }
+          sendStreams.delete(id);
+          throw error;
+        });
+      entry.chain.catch(() => {});
+      if (type !== T.DATA) entry.chain.finally(() => sendStreams.delete(id)).catch(() => {});
+    } else if (type === T.STOP) {
+      const reader = incoming.get(id);
+      if (reader) reader.cancel().catch(() => {});
+    }
+  }
+
+  ws.on("message", (data, isBinary) => {
+    if (isBinary) return onBinary(Buffer.isBuffer(data) ? data : Buffer.concat(data));
+    let message;
+    try {
+      message = JSON.parse(String(data));
+    } catch {
+      return;
+    }
+    if (message?.t === "open" && !opened) {
+      opened = true;
+      open(message);
+    } else if (message?.t === "close") {
+      finish(message.code ?? 0, message.reason ?? "");
+    }
+  });
+  ws.on("close", () => {
+    if (!done && opened && wt) finish(0, "");
+    done = true;
+    try {
+      wt?.close({ closeCode: 0, reason: "" });
+    } catch {}
+  });
+  ws.on("error", () => {});
+  // a WebSocket that never asks for a connection is dropped
+  setTimeout(() => {
+    if (!opened) ws.close(1008);
+  }, 15000);
+}
+
+// GET /blox-relay/status: can this server run the relay? Checks that the WebTransport
+// library loads and that it can send and receive UDP (a DNS lookup to 1.1.1.1),
+// which the connection to Roblox's game servers needs. Settings shows the answer.
+function udpWorks() {
+  return new Promise((resolve) => {
+    const socket = createSocket("udp4");
+    const finish = (ok) => {
+      clearTimeout(timer);
+      try {
+        socket.close();
+      } catch {}
+      resolve(ok);
+    };
+    const timer = setTimeout(() => finish(false), 3000);
+    socket.on("error", () => finish(false));
+    socket.on("message", () => finish(true));
+    // a DNS query for roblox.com (A record)
+    const name = Buffer.concat([Buffer.from([6]), Buffer.from("roblox"), Buffer.from([3]), Buffer.from("com"), Buffer.from([0])]);
+    const query = Buffer.concat([Buffer.from([0x13, 0x37, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0]), name, Buffer.from([0, 1, 0, 1])]);
+    socket.send(query, 53, "1.1.1.1", (error) => error && finish(false));
+  });
+}
+let statusCache = null;
+export async function handleRelayStatus(req, res, next) {
+  if (req.path !== `${RELAY_PATH}/status`) return next();
+  if (!statusCache || Date.now() - statusCache.at > 60000) {
+    const [lib, udp] = await Promise.all([loadLibrary().then(() => true, () => false), udpWorks()]);
+    statusCache = { at: Date.now(), body: { library: lib, udp } };
+  }
+  res.set("cache-control", "no-store").json(statusCache.body);
+}
+
+export function createRelay() {
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME, perMessageDeflate: false });
+  wss.on("connection", relaySession);
+  // Returns true when it took the upgrade request.
+  return function handleRelayUpgrade(req, socket, head) {
+    const path = (req.url || "").split("?")[0];
+    if (path !== RELAY_PATH) return false;
+    // Only pages from this site may open the relay.
+    const origin = req.headers.origin;
+    const host = req.headers.host;
+    if (origin) {
+      try {
+        if (new URL(origin).host !== host) {
+          socket.destroy();
+          return true;
+        }
+      } catch {
+        socket.destroy();
+        return true;
+      }
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
+    return true;
+  };
+}

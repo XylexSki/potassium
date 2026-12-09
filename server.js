@@ -7,6 +7,8 @@ import { createRequire } from "node:module";
 import { bootstrap } from "@mercuryworkshop/proxy-bootstrap";
 import { createBloxHandler } from "./blox.js";
 import { handleGp } from "./gp.js";
+import { handleMx } from "./mx.js";
+import { createRelay, handleRelayStatus } from "./bloxrelay.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT) || 3030;
@@ -36,6 +38,8 @@ if (!existsSync(join(here, "vendor", "webblox", "engine", "WasmPlayer.js"))) {
 const app = express();
 app.use(handleBlox);
 app.use(handleGp);
+app.use(handleMx);
+app.use(handleRelayStatus);
 app.use((req, res, next) => {
   if (routeRequest(req, res)) return;
   next();
@@ -47,7 +51,10 @@ app.get("/", (req, res) => {
 });
 
 const server = http.createServer(app);
+// Roblox gameplay relay (WebSocket at /blox-relay), used only when that setting is on.
+const handleRelayUpgrade = createRelay();
 server.on("upgrade", (req, socket, head) => {
+  if (handleRelayUpgrade(req, socket, head)) return;
   if (routeUpgrade(req, socket, head)) return;
   socket.destroy();
 });

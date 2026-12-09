@@ -92,6 +92,27 @@ export function createBloxHandler(paths) {
     return true;
   }
 
+  async function serveWithRelay(req, res, path) {
+    const [info, relayInfo] = await Promise.all([fileInfo(path), fileInfo(resolve(host, "relay.js"))]);
+    if (!info || !relayInfo) return false;
+    const mtime = Math.max(info.mtimeMs, relayInfo.mtimeMs);
+    const headers = {
+      "content-type": MIME_TYPES[".js"],
+      "cache-control": "no-cache",
+      "last-modified": new Date(mtime).toUTCString(),
+    };
+    const since = Date.parse(req.headers["if-modified-since"] ?? "");
+    if (Number.isFinite(since) && Math.floor(mtime / 1000) <= Math.floor(since / 1000)) {
+      send(res, 304, headers);
+      return true;
+    }
+    const body = Buffer.concat([await readFile(resolve(host, "relay.js")), Buffer.from("\n;\n"), await readFile(path)]);
+    headers["content-length"] = String(body.length);
+    res.writeHead(200, { ...headers, ...ISOLATION });
+    res.end(req.method === "HEAD" ? undefined : body);
+    return true;
+  }
+
   // The metadata list is the engine's own prefetch list, not a promise that it
   // never asks for anything else, so a file missing from disk comes from the CDN
   // folder the engine was downloaded from.
@@ -143,8 +164,12 @@ export function createBloxHandler(paths) {
       if (relative === "") relative = "index.html";
       if (relative === "epoxy.mjs") return (await serveFile(req, res, epoxy)) || notFound(res);
       if (HOST_FILES.has(relative)) return (await serveFile(req, res, resolve(host, relative))) || notFound(res);
-      if (!relative.startsWith("engine/")) return notFound(res);
-      const enginePath = relative.slice("engine/".length);
+      // engine-relay/ is the same engine with Potassium's gameplay relay (webblox/relay.js)
+      // put in front of WebClient.js; the Roblox page uses it when that setting is on.
+      const relay = relative.startsWith("engine-relay/");
+      if (!relay && !relative.startsWith("engine/")) return notFound(res);
+      const enginePath = relative.slice(relay ? "engine-relay/".length : "engine/".length);
+      if (relay && enginePath === "WebClient.js") return (await serveWithRelay(req, res, resolve(engine, "WebClient.js"))) || notFound(res);
       if (!ENGINE_PATH.test(enginePath) || enginePath.split("/").some((part) => part === "." || part === "..")) return notFound(res);
       const path = resolve(engine, normalize(enginePath));
       if (!path.startsWith(`${engine}${sep}`)) return notFound(res);
