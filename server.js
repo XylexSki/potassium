@@ -19,8 +19,29 @@ const indexFile = [join(publicDir, "index.html"), join(here, "index.html")].find
 if (indexFile) console.log("Serving the site from " + indexFile);
 else console.error("index.html not found. Put it at public/index.html next to server.js.");
 
-// Scramjet's service worker, client bundles and the Wisp endpoint (/wisp/)
-const { routeRequest, routeUpgrade } = await bootstrap();
+// Scramjet's service worker, client bundles and the Wisp endpoint (/wisp/).
+// proxy-bootstrap downloads the newest Scramjet from npm on every start, alphas included,
+// and ignores its own version pins. Scramjet 3.0.0-alpha.1 blanks every proxied page
+// (Browser tab, Lumin through the server), so hide every version but the ones this site
+// is built for while it looks. To upgrade, change PIN, test, then deploy.
+const PIN = { "@mercuryworkshop/scramjet-controller": "0.1.0", "@mercuryworkshop/scramjet-utils": "0.1.0" };
+const REGISTRY = "https://registry.npmjs.org/";
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (url, init) => {
+  const res = await realFetch(url, init);
+  const name = String(url).startsWith(REGISTRY) ? decodeURIComponent(String(url).slice(REGISTRY.length)) : "";
+  if (!res.ok || !name.startsWith("@mercuryworkshop/") || name.split("/").length !== 2) return res;
+  const doc = await res.json();
+  const keep = (v) => (PIN[name] ? v === PIN[name] : !v.includes("-"));
+  doc.versions = Object.fromEntries(Object.entries(doc.versions || {}).filter(([v]) => keep(v)));
+  return new Response(JSON.stringify(doc), { status: res.status, headers: { "content-type": "application/json" } });
+};
+let routeRequest, routeUpgrade;
+try {
+  ({ routeRequest, routeUpgrade } = await bootstrap());
+} finally {
+  globalThis.fetch = realFetch;
+}
 
 // Roblox (webblox): /blox/ serves Roblox's browser client. Its engine is downloaded
 // with `npm run fetch:webblox` into vendor/webblox/engine/. It talks to Roblox
