@@ -11,10 +11,7 @@ import { Readable } from "node:stream";
 
 export const MX_PREFIX = "/mx/";
 const HOSTS = [
-  /^itunes\.apple\.com$/i, // song search (Apple's public search API)
-  /^[a-z0-9-]+\.itunes\.apple\.com$/i, // 30-second previews
-  /^[a-z0-9-]+\.mzstatic\.com$/i, // Apple artwork
-  /^api\.audius\.co$/i, // full songs (search, trending, streams)
+  /^api\.audius\.co$/i, // songs (search, trending, 320 kbps streams)
   /^lrclib\.net$/i, // lyrics
 ];
 const PASS = ["content-type", "content-length", "content-range", "accept-ranges", "cache-control", "etag", "last-modified"];
