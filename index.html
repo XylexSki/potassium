@@ -429,6 +429,10 @@ html.no-motion *{transition:none!important;scroll-behavior:auto!important}
 .mu-range::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;background:var(--text)}
 .mu-range:hover::-webkit-slider-thumb,.mu-range:focus-visible::-webkit-slider-thumb{opacity:1}
 .mu-vol{flex:0 1 110px}
+.mu.mu-on{padding-bottom:330px}
+.mu-video{position:fixed;right:18px;bottom:100px;z-index:21;width:356px;height:200px;border-radius:12px;overflow:hidden;background:#000;box-shadow:0 16px 40px -12px rgba(0,0,0,.8)}
+.mu-video[hidden]{display:none}
+.mu-video iframe{display:block;width:100%;height:100%;border:0}
 .mu-lyrics{position:fixed;top:65px;left:var(--side);right:0;bottom:88px;z-index:19;overflow:auto;padding:36px clamp(20px,6vw,90px) 40vh;background:linear-gradient(180deg,#1d2a24 0,var(--bg) 70%)}
 .mu-lyrics[hidden]{display:none}
 .mu-ly-head b{display:block;font:700 20px var(--sans)}
@@ -449,6 +453,8 @@ html.no-motion *{transition:none!important;scroll-behavior:auto!important}
   .mu-mid{grid-column:1/-1;order:3}
   .mu-vol,#mu-mute{display:none}
   .mu-lyrics{bottom:130px}
+  .mu.mu-on{padding-bottom:400px}
+  .mu-video{right:12px;bottom:160px;width:calc(100vw - var(--side) - 24px);max-width:356px}
 }
 /* Settings > Proxy */
 #st-proxy .st-row{border-bottom:0;padding:14px 0}
@@ -655,6 +661,7 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
   <div class="mu-ly-head"><b id="mu-ly-title"></b><span id="mu-ly-artist"></span></div>
   <div class="mu-ly-lines" id="mu-ly-lines"></div>
 </div>
+<div class="mu-video" id="mu-video" hidden><div id="mu-yt"></div></div>
 <div class="mu-bar" id="mu-bar" hidden>
   <div class="mu-now">
     <img id="mu-art" alt="">
@@ -2088,14 +2095,15 @@ onView();
 </script>
 <script>
 /* ---- Music tab ----
-   Songs: Audius (full songs, streamed as 320 kbps MP3). Lyrics: LRCLIB. Everything goes through Potassium's server (/mx/) when the site runs on it,
-   so it still loads where those services are blocked. */
+   Catalog: Deezer (search, charts, artists). Songs: played in full by YouTube's own player. Lyrics: LRCLIB.
+   Catalog and lyrics go through Potassium's server (/mx/) when the site runs on it, so they still load where
+   those services are blocked; the server also finds each song's YouTube video (see mx.js). */
 (function(){
 var $=function(id){return document.getElementById(id);};
 var view=$('view-music'),form=$('mu-form'),q=$('mu-q'),body=$('mu-body'),
     bar=$('mu-bar'),art=$('mu-art'),tEl=$('mu-t'),aEl=$('mu-a'),playBtn=$('mu-play'),seek=$('mu-seek'),
     curEl=$('mu-cur'),durEl=$('mu-dur'),vol=$('mu-vol'),muteBtn=$('mu-mute'),lyBtn=$('mu-ly-btn'),
-    lyBox=$('mu-lyrics'),lyLines=$('mu-ly-lines'),lyTitle=$('mu-ly-title'),lyArtist=$('mu-ly-artist');
+    lyBox=$('mu-lyrics'),lyLines=$('mu-ly-lines'),lyTitle=$('mu-ly-title'),lyArtist=$('mu-ly-artist'),video=$('mu-video'),page=$('mu');
 var reduced=window.__reduced,APP='potassium';
 var ICON={
   play:'<svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"/></svg>',
@@ -2109,39 +2117,23 @@ function getJSON(u){return fetch(mx(u)).then(function(r){if(!r.ok)throw new Erro
 function fmt(s){s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
 function store(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);}catch(e){}return null;}
 
-/* ---- catalog ---- */
-function audiusArt(d,size){
-  if(server)return location.origin+'/mx/audius-art/'+d.id+'/'+size;
-  return d.artwork&&d.artwork[size]||'';
+/* ---- catalog (Deezer) ---- */
+function deezer(path){
+  return getJSON('https://api.deezer.com/'+path).then(function(r){if(r.error)throw new Error(r.error.message||'Deezer error');return r.data||[];});
 }
-function fromAudius(d){
-  return {key:'au'+d.id,title:d.title,artist:d.user&&d.user.name||'',album:'',
-    art:audiusArt(d,'150x150'),artBig:audiusArt(d,'480x480'),duration:d.duration||0,
-    stream:mx('https://api.audius.co/v1/tracks/'+d.id+'/stream?app_name='+APP)};
+function fromDeezer(d){
+  return {key:'dz'+d.id,title:d.title,artist:d.artist&&d.artist.name||'',album:d.album&&d.album.title||'',
+    art:mx(d.album&&d.album.cover_medium),artBig:mx(d.album&&d.album.cover_big),duration:d.duration||0};
 }
-function playableAudius(d){return d&&d.id&&d.is_streamable!==false&&!d.is_stream_gated&&!d.is_delete;}
-function searchAudius(term){
-  return getJSON('https://api.audius.co/v1/tracks/search?app_name='+APP+'&limit=40&query='+encodeURIComponent(term))
-    .then(function(r){return (r.data||[]).filter(playableAudius).map(fromAudius);});
-}
-function audiusUserArt(u,size){
-  if(server)return location.origin+'/mx/audius-user-art/'+u.id+'/'+size;
-  return u.profile_picture&&u.profile_picture[size]||'';
-}
+function songs(path){return deezer(path).then(function(l){return l.filter(function(d){return d&&d.id;}).map(fromDeezer);});}
+function searchSongs(term){return songs('search?limit=40&q='+encodeURIComponent(term));}
 function searchArtists(term){
-  return getJSON('https://api.audius.co/v1/users/search?app_name='+APP+'&limit=8&query='+encodeURIComponent(term))
-    .then(function(r){return (r.data||[]).filter(function(u){return u&&u.id&&u.track_count>0;}).map(function(u){
-      return {id:u.id,name:u.name||u.handle,handle:u.handle,followers:u.follower_count||0,tracks:u.track_count||0,verified:!!u.is_verified,pic:audiusUserArt(u,'480x480')};
-    });});
+  return deezer('search/artist?limit=8&q='+encodeURIComponent(term)).then(function(l){return l.filter(function(u){return u&&u.id;}).map(function(u){
+    return {id:u.id,name:u.name,followers:u.nb_fan||0,albums:u.nb_album||0,pic:mx(u.picture_big)};
+  });});
 }
-function artistTracks(a){
-  return getJSON('https://api.audius.co/v1/users/'+a.id+'/tracks?app_name='+APP+'&limit=50&sort=plays')
-    .then(function(r){return (r.data||[]).filter(playableAudius).map(fromAudius);});
-}
-function trendingAudius(){
-  return getJSON('https://api.audius.co/v1/tracks/trending?app_name='+APP+'&limit=24')
-    .then(function(r){return (r.data||[]).filter(playableAudius).map(fromAudius);});
-}
+function artistTracks(a){return songs('artist/'+a.id+'/top?limit=50');}
+function chart(){return songs('chart/0/tracks?limit=24');}
 
 /* ---- results ---- */
 var results={full:[],artists:[]},home=null,searchToken=0,artist=null,artistToken=0;
@@ -2189,7 +2181,7 @@ function artistCards(list){
   list.forEach(function(a){
     var c=document.createElement('button');c.type='button';c.className='mu-card mu-artist';
     var cv=document.createElement('div');cv.className='mu-cv';cv.appendChild(img(a.pic));
-    var b=document.createElement('b');b.textContent=a.name+(a.verified?' ✓':'');
+    var b=document.createElement('b');b.textContent=a.name;
     var s2=document.createElement('span');s2.textContent='Artist · '+num(a.followers)+' followers';
     c.appendChild(cv);c.appendChild(b);c.appendChild(s2);
     c.setAttribute('aria-label','Open artist '+a.name);
@@ -2210,9 +2202,9 @@ function renderArtist(){
   back.addEventListener('click',function(){artist=null;artistToken++;render();});
   var pic=img(a.pic);pic.className='mu-ah-pic';
   var t=document.createElement('div');t.className='mu-ah-t';
-  var k=document.createElement('span');k.textContent=a.verified?'Verified artist':'Artist';
+  var k=document.createElement('span');k.textContent='Artist';
   var h=document.createElement('h3');h.textContent=a.name;
-  var m=document.createElement('p');m.textContent=num(a.followers)+' followers · '+a.tracks+' tracks · full songs in 320 kbps';
+  var m=document.createElement('p');m.textContent=num(a.followers)+' followers · '+a.albums+' albums';
   t.appendChild(k);t.appendChild(h);t.appendChild(m);
   head.appendChild(back);head.appendChild(pic);head.appendChild(t);
   body.appendChild(head);
@@ -2230,7 +2222,7 @@ function render(){
   body.textContent='';
   if(artist){renderArtist();return;}
   if(!query){
-    var s=section('Trending','Full songs from Audius, where artists share their music for free. Streamed in 320 kbps.');
+    var s=section('Trending','Today’s top songs. Every song plays in full.');
     if(home===null)s.appendChild(msg('Loading…'));
     else if(!home.length)s.appendChild(msg('Couldn’t load trending songs right now. Try searching instead.'));
     else s.appendChild(cards(home));
@@ -2238,7 +2230,7 @@ function render(){
   }
   if(results.loading){body.appendChild(msg('Searching…'));return;}
   if(results.error){body.appendChild(msg('Search failed: '+results.error));return;}
-  var f=section('Songs','Full songs from Audius, streamed in 320 kbps.');
+  var f=section('Songs','');
   f.appendChild(results.full.length?rows(results.full):msg('No songs found.'));
   body.appendChild(f);
   if(results.artists.length){
@@ -2259,7 +2251,7 @@ function run(v){
   query=v;var tok=++searchToken;artist=null;artistToken++;
   if(!v){render();return;}
   results={full:[],artists:[],loading:true};render();
-  Promise.allSettled([searchAudius(v),searchArtists(v)]).then(function(r){
+  Promise.allSettled([searchSongs(v),searchArtists(v)]).then(function(r){
     if(tok!==searchToken)return;
     results={full:r[0].status==='fulfilled'?r[0].value:[],artists:r[1].status==='fulfilled'?r[1].value:[]};
     if(r[0].status==='rejected')results.error=(r[0].reason&&r[0].reason.message)||'network error';
@@ -2268,7 +2260,69 @@ function run(v){
 }
 
 /* ---- player ---- */
-var audio=new Audio();audio.preload='auto';
+/* YouTube's own player plays each song: full length, free, no account. YouTube requires its player to stay
+   on screen, so the video sits above the player bar while a song is loaded, and music stops when you leave
+   the tab. `audio` wraps it in the few <audio> properties and events the code below uses. */
+var audio=(function(){
+  var a=new EventTarget(),p=null,ready=null,ids=[],want=false,switching=false,tok=0,volume=1,muted=false;
+  var blocked=Object.assign(new Error('YouTube’s player didn’t load. It may be blocked on this network.'),{fatal:true});
+  function fire(n){a.dispatchEvent(new Event(n));}
+  function has(f){return !!p&&typeof p[f]==='function';}
+  function apply(){if(has('setVolume')){p.setVolume(Math.round(volume*100));if(muted)p.mute();else p.unMute();}}
+  function player(){
+    if(ready)return ready;
+    return ready=new Promise(function(ok,no){
+      var t=setTimeout(function(){no(blocked);},20000);
+      window.onYouTubeIframeAPIReady=function(){
+        p=new YT.Player('mu-yt',{width:'100%',height:'100%',playerVars:{playsinline:1,rel:0,origin:location.origin},
+          events:{onReady:function(){clearTimeout(t);apply();ok();},onStateChange:state,onError:fail}});
+      };
+      var s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';
+      s.onerror=function(){clearTimeout(t);no(blocked);};
+      document.head.appendChild(s);
+    });
+  }
+  function lookup(t){
+    return fetch(location.origin+'/mx/yt?q='+encodeURIComponent(t.artist+' '+t.title)+'&d='+Math.round(t.duration||0))
+      .then(function(r){return r.json().catch(function(){return {};}).then(function(j){
+        if(j.ids&&j.ids.length)return j.ids;
+        throw Object.assign(new Error(j.error||'Couldn’t find this song on YouTube.'),{fatal:r.status>=500});
+      });});
+  }
+  function cue(id){if(want)p.loadVideoById(id);else p.cueVideoById(id);}
+  function state(e){
+    var s=e.data;
+    if(s===1){switching=false;if(!want){want=true;fire('play');}fire('playing');fire('loadedmetadata');}
+    else if(switching)return; /* the previous song pausing or ending while the next one loads */
+    else if(s===2&&want){want=false;fire('pause');}
+    else if(s===0){want=false;fire('pause');fire('ended');}
+  }
+  function fail(){
+    if(a.error)return; /* YouTube can report one failure more than once */
+    if(ids.length){cue(ids.shift());return;} /* some videos can't be played outside YouTube: try the next match */
+    want=false;a.error=new Error('YouTube won’t play this song here.');fire('pause');fire('error');
+  }
+  a.open=function(t,autoplay){
+    var my=++tok;
+    if(has('pauseVideo'))p.pauseVideo();
+    switching=true;want=!!autoplay;a.error=null;ids=[];
+    Promise.all([lookup(t),player()]).then(function(r){
+      if(my!==tok)return;
+      ids=r[0].slice();cue(ids.shift());
+    }).catch(function(e){if(my!==tok)return;want=false;a.error=e;fire('pause');fire('error');});
+  };
+  a.play=function(){want=true;if(has('playVideo'))p.playVideo();fire('play');return Promise.resolve();};
+  a.pause=function(){want=false;if(has('pauseVideo'))p.pauseVideo();fire('pause');};
+  Object.defineProperties(a,{
+    paused:{get:function(){return !want;}},
+    currentTime:{get:function(){return has('getCurrentTime')&&p.getCurrentTime()||0;},set:function(v){if(has('seekTo'))p.seekTo(v,true);}},
+    duration:{get:function(){return has('getDuration')&&p.getDuration()||NaN;}},
+    volume:{get:function(){return volume;},set:function(v){volume=v;apply();}},
+    muted:{get:function(){return muted;},set:function(v){muted=!!v;apply();}}
+  });
+  setInterval(function(){if(want&&!switching)fire('timeupdate');},250);
+  return a;
+})();
 var queue=[],index=-1,track=null;
 function markPlaying(){
   Array.prototype.forEach.call(body.querySelectorAll('[data-key]'),function(e){e.classList.toggle('playing',!!track&&e.dataset.key===track.key);});
@@ -2278,11 +2332,11 @@ function setFill(el,pct){el.style.setProperty('--fill',pct+'%');}
 function playFrom(list,i){queue=list.slice();index=i;load(queue[index],true);}
 function load(t,autoplay){
   if(!t)return;
-  track=t;audio.src=t.stream;audio.currentTime=0;
+  track=t;
   art.src=t.art||'';tEl.textContent=t.title;aEl.textContent=t.artist;
   curEl.textContent='0:00';durEl.textContent=fmt(t.duration);seek.value=0;setFill(seek,0);
   showBar();markPlaying();
-  if(autoplay)audio.play().catch(function(){});
+  audio.open(t,autoplay);
   setPlayIcon();
   if('mediaSession' in navigator){
     try{navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:t.album,artwork:t.artBig?[{src:t.artBig,sizes:'600x600'}]:[]});}catch(e){}
@@ -2297,7 +2351,14 @@ $('mu-prev').addEventListener('click',prev);
 audio.addEventListener('play',setPlayIcon);audio.addEventListener('pause',setPlayIcon);
 audio.addEventListener('ended',next);
 audio.addEventListener('loadedmetadata',function(){if(isFinite(audio.duration))durEl.textContent=fmt(audio.duration);});
-audio.addEventListener('error',function(){if(track){aEl.textContent='Couldn’t play this song. Skipping…';setTimeout(next,1500);}});
+/* a song YouTube can't play is skipped; a problem for every song (no key, YouTube blocked) or three misses in a row stop there */
+var misses=0;
+audio.addEventListener('playing',function(){misses=0;});
+audio.addEventListener('error',function(){
+  if(!track)return;var e=audio.error||{},why=e.message||'Couldn’t play this song.';
+  if(e.fatal||++misses>=3){aEl.textContent=why;return;}
+  aEl.textContent=why+' Skipping…';setTimeout(next,1500);
+});
 var seeking=false;
 audio.addEventListener('timeupdate',function(){
   var d=audio.duration||(track&&track.duration)||0;
@@ -2355,11 +2416,8 @@ function loadLyrics(t){
       return (list||[]).filter(function(x){return x.syncedLyrics||x.plainLyrics;})[0]||null;
     });
   }
-  /* uploads are often titled "Artist - Song (Remix)", so also try the artist and song named in the title */
-  var named=/^(.+?)\s+[-–—]\s+(.+)$/.exec(t.title);
   var exact=getJSON('https://lrclib.net/api/get?'+p+(t.album?'&album_name='+encodeURIComponent(t.album):'')+(t.duration?'&duration='+Math.round(t.duration):''))
-    .catch(function(){return find(t.title,t.artist);})
-    .then(function(r){return r||(named?find(named[2].replace(/\s*[(\[].*$/,''),named[1]):null);});
+    .catch(function(){return find(t.title,t.artist);});
   exact.then(function(r){
     if(tok!==lyToken)return;
     if(!r||(!r.syncedLyrics&&!r.plainLyrics)){
@@ -2384,13 +2442,13 @@ lyBtn.addEventListener('click',function(){
 });
 
 /* ---- showing and hiding with the tab ---- */
-function showBar(){bar.hidden=view.hidden||!track;if(bar.hidden)lyBox.hidden=true;}
+function showBar(){bar.hidden=view.hidden||!track;video.hidden=bar.hidden;page.classList.toggle('mu-on',!bar.hidden);if(bar.hidden)lyBox.hidden=true;}
 function onView(){
   showBar();
   if(view.hidden){lyBox.hidden=true;lyBtn.setAttribute('aria-pressed','false');if(!audio.paused)audio.pause();return;}
   if(home===null&&!onView.started){
     onView.started=true;render();
-    trendingAudius().then(function(l){home=l;if(!query)render();},function(){home=[];if(!query)render();});
+    chart().then(function(l){home=l;if(!query)render();},function(){home=[];if(!query)render();});
   }
 }
 new MutationObserver(onView).observe(view,{attributes:true,attributeFilter:['hidden']});

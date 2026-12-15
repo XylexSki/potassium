@@ -1,26 +1,22 @@
-// /mx/: the Music tab's proxy, so search, artwork, audio and lyrics load even when
+// /mx/: the Music tab's server side, so search, artwork and lyrics load even when
 // those services are blocked on the visitor's network.
 //
-//   /mx/<host>/<path>             only the music and lyrics hosts listed below
-//   /mx/audius-art/<id>/<size>    a track's cover art, looked up through Audius' API
-//   /mx/audius-user-art/<id>/<size>  an artist's profile picture, the same way
-//                                 (Audius serves art from many different hosts)
-//
-// Audio is streamed with Range support so seeking works.
+//   /mx/<host>/<path>     only the catalog and lyrics hosts listed below
+//   /mx/yt?q=<artist song>&d=<seconds>
+//                         the song's YouTube videos, best match first, for YouTube's own player.
+//                         Found with YouTube's Data API: set YOUTUBE_API_KEY on the server.
+//                         Google's free quota is 10,000 units a day and a lookup costs 101,
+//                         so about 100 different songs a day; each answer is kept in memory.
 import { Readable } from "node:stream";
 
 export const MX_PREFIX = "/mx/";
 const HOSTS = [
-  /^api\.audius\.co$/i, // songs (search, trending, 320 kbps streams)
+  /^api\.deezer\.com$/i, // songs, charts, artists
+  /^(e-)?cdns?-images\.dzcdn\.net$/i, // cover art and artist pictures
   /^lrclib\.net$/i, // lyrics
 ];
 const PASS = ["content-type", "content-length", "content-range", "accept-ranges", "cache-control", "etag", "last-modified"];
-const ART_SIZES = new Set(["150x150", "480x480", "1000x1000"]);
 const USER_AGENT = "Potassium music tab (self-hosted)";
-
-// track id -> { url, at } so a page of results doesn't look each one up twice
-const artCache = new Map();
-const ART_TTL = 6 * 3600 * 1000;
 
 function fail(res, status, text) {
   if (res.headersSent) return res.destroy();
@@ -51,54 +47,55 @@ async function pipeUpstream(req, res, url, extraHeaders = {}) {
   Readable.fromWeb(upstream.body).on("error", () => res.destroy()).pipe(res);
 }
 
-async function audiusArt(req, res, id, size, kind = "tracks") {
-  if (!/^[A-Za-z0-9]{1,16}$/.test(id) || !ART_SIZES.has(size)) return fail(res, 404, "Not found");
-  const key = `${kind}/${id}/${size}`;
-  let hit = artCache.get(key);
-  if (!hit || Date.now() - hit.at > ART_TTL) {
-    try {
-      const r = await fetch(`https://api.audius.co/v1/${kind}/${id}?app_name=potassium`, { headers: { "user-agent": USER_AGENT } });
-      const data = r.ok ? (await r.json())?.data : null;
-      const art = kind === "users" ? data?.profile_picture : data?.artwork;
-      const url = art?.[size];
-      if (typeof url !== "string" || !/^https:\/\//.test(url)) return fail(res, 404, "No artwork");
-      // the same file is also kept on "mirror" hosts; try those if the first one is slow or down
-      const mirrors = (Array.isArray(art.mirrors) ? art.mirrors : []).filter((m) => typeof m === "string" && /^https:\/\/[^/]+$/.test(m));
-      const path = new URL(url).pathname;
-      hit = { urls: [url, ...mirrors.map((m) => m + path)], at: Date.now() };
-      artCache.set(key, hit);
-      if (artCache.size > 2000) artCache.delete(artCache.keys().next().value);
-    } catch {
-      return fail(res, 502, "Couldn't reach Audius");
+// "PT3M20S" -> 200
+export function isoSeconds(text) {
+  const m = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(text || "");
+  return m ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) : -1;
+}
+
+// Videos as long as the song itself (its official audio) first, so synced lyrics line up;
+// music videos with intros after. Otherwise YouTube's order.
+export function bestFirst(ids, seconds, length) {
+  const near = (id) => length > 0 && Math.abs((seconds.get(id) ?? -1e9) - length) <= 3;
+  return [...ids.filter(near), ...ids.filter((id) => !near(id))];
+}
+
+const ytCache = new Map(); // "query|seconds" -> video ids
+async function youtube(res, params) {
+  const send = (status, body) => {
+    res.writeHead(status, { "content-type": "application/json", "cache-control": status === 200 ? "public, max-age=86400" : "no-store" });
+    res.end(JSON.stringify(body));
+  };
+  const key = process.env.YOUTUBE_API_KEY;
+  const q = (params.get("q") || "").trim().slice(0, 200);
+  const length = Math.round(Number(params.get("d")) || 0);
+  if (!q) return send(400, { error: "No song given." });
+  if (!key) return send(503, { error: "Songs can't play yet: the site owner needs to add a YouTube API key." });
+  const cacheKey = `${q.toLowerCase()}|${length}`;
+  if (ytCache.has(cacheKey)) return send(200, { ids: ytCache.get(cacheKey) });
+  const api = async (path, query) => {
+    const r = await fetch(`https://www.googleapis.com/youtube/v3/${path}?${new URLSearchParams({ ...query, key })}`);
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(body?.error?.message || `HTTP ${r.status}`), { reason: body?.error?.errors?.[0]?.reason || "" });
+    return body.items || [];
+  };
+  try {
+    const found = await api("search", { part: "id", type: "video", videoEmbeddable: "true", videoSyndicated: "true", maxResults: "10", q });
+    const ids = found.map((item) => item.id?.videoId).filter(Boolean);
+    const seconds = new Map();
+    if (ids.length && length) {
+      for (const v of await api("videos", { part: "contentDetails", id: ids.join(",") })) seconds.set(v.id, isoSeconds(v.contentDetails?.duration));
     }
+    const best = bestFirst(ids, seconds, length);
+    ytCache.set(cacheKey, best);
+    if (ytCache.size > 5000) ytCache.delete(ytCache.keys().next().value);
+    return send(200, { ids: best });
+  } catch (e) {
+    if (/quota|limitExceeded/i.test(e.reason)) return send(503, { error: "Today's free YouTube lookups are used up. Try again tomorrow." });
+    // a wrong key or the API not turned on: YouTube's own words tell the owner what to fix
+    if (e.reason !== undefined) return send(503, { error: `YouTube: ${e.message}` });
+    return send(502, { error: "Couldn't reach YouTube right now." });
   }
-  const abort = new AbortController();
-  res.on("close", () => abort.abort());
-  for (const url of hit.urls) {
-    const timer = new AbortController();
-    const t = setTimeout(() => timer.abort(), 6000);
-    try {
-      const upstream = await fetch(url, {
-        headers: { "user-agent": USER_AGENT, accept: "image/*" },
-        signal: AbortSignal.any([abort.signal, timer.signal]),
-      });
-      if (!upstream.ok || !upstream.body) continue;
-      const buf = Buffer.from(await upstream.arrayBuffer());
-      clearTimeout(t);
-      res.writeHead(200, {
-        "content-type": upstream.headers.get("content-type") || "image/jpeg",
-        "content-length": String(buf.length),
-        "cache-control": "public, max-age=86400",
-        "cross-origin-resource-policy": "cross-origin",
-      });
-      return res.end(req.method === "HEAD" ? undefined : buf);
-    } catch {
-      if (abort.signal.aborted) return;
-    } finally {
-      clearTimeout(t);
-    }
-  }
-  return fail(res, 502, "Artwork unavailable");
 }
 
 export async function handleMx(req, res, next) {
@@ -108,8 +105,7 @@ export async function handleMx(req, res, next) {
     return res.end();
   }
   const rest = req.url.slice(MX_PREFIX.length);
-  const art = /^audius-(user-)?art\/([^/?#]+)\/([^/?#]+)/.exec(rest);
-  if (art) return audiusArt(req, res, art[2], art[3], art[1] ? "users" : "tracks");
+  if (rest.startsWith("yt?")) return youtube(res, new URLSearchParams(rest.slice(3)));
   const host = rest.split(/[/?#]/, 1)[0];
   if (!HOSTS.some((pattern) => pattern.test(host))) return fail(res, 404, "Not found");
   return pipeUpstream(req, res, `https://${rest}`);
