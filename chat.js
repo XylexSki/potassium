@@ -8,7 +8,7 @@ import { WebSocketServer, WebSocket } from "ws";
 export const CHAT_PATH = "/chat";
 const ROOMS = [
   { id: "general", name: "general", about: "Talk about anything." },
-  // { id: "games", name: "games", about: "Tips, requests and high scores." },
+  { id: "games", name: "games", about: "Tips, requests and high scores." },
 ];
 const KEEP = 100; // messages kept per room
 const MAX_TEXT = 500;
