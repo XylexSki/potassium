@@ -456,6 +456,42 @@ html.no-motion *{transition:none!important;scroll-behavior:auto!important}
   .mu.mu-on{padding-bottom:400px}
   .mu-video{right:12px;bottom:160px;width:calc(100vw - var(--side) - 24px);max-width:356px}
 }
+/* ---- Chat tab ---- */
+.ch{max-width:1000px;margin:0 auto;padding:22px 28px 28px}
+.ch-top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+.ch svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ch-rooms{flex:1;display:flex;gap:6px;flex-wrap:wrap}
+.ch-room{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 14px 0 10px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--muted);font:600 14px var(--sans);cursor:pointer;transition:color .2s,border-color .2s,background .2s}
+.ch-room:hover{color:var(--text);border-color:var(--muted)}
+.ch-room[aria-selected="true"]{background:var(--panel2);color:var(--text)}
+.ch-online{display:inline-flex;align-items:center;gap:8px;color:var(--muted);font-size:14px}
+.ch-box{display:flex;flex-direction:column;height:max(420px,calc(100vh - 210px));height:max(420px,calc(100dvh - 210px));border:1px solid var(--line);border-radius:14px;background:var(--panel);overflow:hidden}
+.ch-about{padding:12px 18px;border-bottom:1px solid var(--line);color:var(--muted);font-size:14px}
+.ch-log{flex:1;overflow-y:auto;padding:10px 18px}
+.ch-msg{padding:6px 0}
+.ch-msg b{font-size:15px}
+.ch-msg.mine b::after{content:" (you)";color:var(--muted);font-weight:500}
+.ch-msg time{margin-left:8px;color:var(--muted);font-size:12px}
+.ch-msg p{font-size:15px;overflow-wrap:anywhere}
+.ch-empty{padding:48px 0;color:var(--muted);text-align:center}
+.ch-bottom{padding:12px 14px;border-top:1px solid var(--line)}
+.ch-bottom label{display:block;font-weight:700;margin-bottom:8px}
+.ch-field{display:flex;gap:8px}
+.ch-field input{flex:1;min-width:0;height:44px;padding:0 16px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;color:var(--text);font:500 15px var(--sans)}
+.ch-field input:focus{outline:0;border-color:var(--muted)}
+.ch-field .btn{flex:none;height:44px}
+.ch-sendbtn{flex:none;width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:10px;background:var(--accent);color:var(--accent-ink);cursor:pointer}
+.ch-sendbtn svg{width:18px;height:18px}
+.ch-me{margin-top:8px;color:var(--muted);font-size:13px}
+.ch-me b{color:var(--text)}
+.ch-link{display:inline-flex;align-items:center;gap:4px;padding:0;border:0;background:none;color:var(--muted);font:inherit;text-decoration:underline;cursor:pointer}
+.ch-link:hover{color:var(--text)}
+.ch-link svg{width:13px;height:13px}
+.ch-err{color:#ff8a80;font-size:13px}
+.ch-err:empty{display:none}
+#ch-name-err{margin-top:8px}
+#ch-err{margin-left:10px}
+@media(max-width:760px){.ch{padding:18px 16px 16px}}
 /* Settings > Proxy */
 #st-proxy .st-row{border-bottom:0;padding:14px 0}
 #st-proxy .st-msg{margin-top:0}
@@ -567,7 +603,7 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
 <a class="logo" href="#home" data-view="home"><svg viewBox="0 0 100 100" aria-hidden="true"><polygon points="50,3 91,26.5 91,73.5 50,97 9,73.5 9,26.5" fill="currentColor"/><polygon points="50,17 79,33.5 79,66.5 50,83 21,66.5 21,33.5" fill="var(--icon-bg)"/><g fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><polyline points="39,40 29,50 39,60"/><polyline points="61,40 71,50 61,60"/><line x1="55" y1="35" x2="45" y2="65"/></g></svg>Potassium</a>
 </div></header>
 
-<aside class="sidebar" aria-label="Sidebar"><span class="sb-ind" aria-hidden="true"></span><a href="#home" data-view="home" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Home</span></a><a href="#g" data-view="games"><svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" x2="10" y1="11" y2="11"/><line x1="8" x2="8" y1="9" y2="13"/><line x1="15" x2="15.01" y1="12" y2="12"/><line x1="18" x2="18.01" y1="10" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"/></svg><span>Gаｍеs</span></a><a href="#b" data-view="browser"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg><span>Browser</span></a><a href="#m" data-view="music"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span>Music</span></a><a href="#r" data-view="roblox"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 22V7a1 1 0 0 0-1-1H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5a1 1 0 0 0-1-1H2"/><rect x="14" y="2" width="8" height="8" rx="1"/></svg><span>Roblox</span></a><a href="#s" data-view="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg><span>Settings</span></a></aside>
+<aside class="sidebar" aria-label="Sidebar"><span class="sb-ind" aria-hidden="true"></span><a href="#home" data-view="home" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Home</span></a><a href="#g" data-view="games"><svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" x2="10" y1="11" y2="11"/><line x1="8" x2="8" y1="9" y2="13"/><line x1="15" x2="15.01" y1="12" y2="12"/><line x1="18" x2="18.01" y1="10" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"/></svg><span>Gаｍеs</span></a><a href="#b" data-view="browser"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg><span>Browser</span></a><a href="#m" data-view="music"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span>Music</span></a><a href="#c" data-view="chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/></svg><span>Chat</span></a><a href="#r" data-view="roblox"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 22V7a1 1 0 0 0-1-1H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5a1 1 0 0 0-1-1H2"/><rect x="14" y="2" width="8" height="8" rx="1"/></svg><span>Roblox</span></a><a href="#s" data-view="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg><span>Settings</span></a></aside>
 
 <main id="top">
 <div class="view" id="view-home">
@@ -684,6 +720,28 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
     <button type="button" class="mu-ib" id="mu-mute" aria-label="Mute"></button>
     <input type="range" class="mu-range mu-vol" id="mu-vol" min="0" max="100" value="80" aria-label="Volume">
   </div>
+</div>
+<div class="view" id="view-chat" hidden>
+<div class="ch">
+  <div class="ch-top">
+    <h2 class="mu-title">Chat</h2>
+    <div class="ch-rooms" id="ch-rooms" role="tablist" aria-label="Rooms"></div>
+    <span class="ch-online"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/></svg><span id="ch-count"></span></span>
+  </div>
+  <div class="ch-box">
+    <p class="ch-about" id="ch-about"></p>
+    <div class="ch-log" id="ch-log" role="log" aria-live="polite"></div>
+    <form class="ch-bottom" id="ch-name-form" autocomplete="off" hidden>
+      <label for="ch-name-in">Pick a username to chat</label>
+      <div class="ch-field"><input id="ch-name-in" maxlength="20" placeholder="Username" spellcheck="false"><button class="btn" type="submit">Join chat</button></div>
+      <p class="ch-err" id="ch-name-err"></p>
+    </form>
+    <form class="ch-bottom" id="ch-send" autocomplete="off" hidden>
+      <div class="ch-field"><input id="ch-text" maxlength="500" aria-label="Message"><button class="ch-sendbtn" type="submit" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.1 5.43a1 1 0 0 1 1.28-1.35l17 7a1 1 0 0 1 0 1.84l-17 7a1 1 0 0 1-1.28-1.35l2.5-5.28a3 3 0 0 0 0-2.58z"/><path d="M22 12H6"/></svg></button></div>
+      <p class="ch-me">Chatting as <b id="ch-me"></b> · <button type="button" class="ch-link" id="ch-rename"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg>Change</button><span class="ch-err" id="ch-err"></span></p>
+    </form>
+  </div>
+</div>
 </div>
 <div class="view" id="view-roblox" hidden>
 <div class="rb">
@@ -858,7 +916,7 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
 /* Tabs: any sidebar/link element with data-view="name" switches to <div class="view" id="view-name">.
    New tabs only need a link + a matching view; the animation and sliding highlight are automatic. */
 (function(){
-var ALIAS={g:'games',s:'settings',b:'browser',r:'roblox',m:'music'},SHORT={games:'g',settings:'s',browser:'b',roblox:'r',music:'m'};
+var ALIAS={g:'games',s:'settings',b:'browser',r:'roblox',m:'music',c:'chat'},SHORT={games:'g',settings:'s',browser:'b',roblox:'r',music:'m',chat:'c'};
 function fromHash(h){return ALIAS[h]||h;}
 function toHash(v){return SHORT[v]||v;}
 var views={},current=null,token=0,
@@ -2454,6 +2512,104 @@ function onView(){
 new MutationObserver(onView).observe(view,{attributes:true,attributeFilter:['hidden']});
 onView();
 setPlayIcon();
+})();
+</script>
+<script>
+/* ---- Chat tab ----
+   One WebSocket to Potassium's server (/chat, see chat.js). The rooms come from ROOMS in chat.js,
+   so a room added there shows up here by itself. Your username is kept in this browser. */
+(function(){
+var $=function(id){return document.getElementById(id);};
+var view=$('view-chat'),roomsEl=$('ch-rooms'),count=$('ch-count'),about=$('ch-about'),log=$('ch-log'),
+    nameForm=$('ch-name-form'),nameIn=$('ch-name-in'),nameErr=$('ch-name-err'),
+    sendForm=$('ch-send'),text=$('ch-text'),me=$('ch-me'),err=$('ch-err');
+var KEY='potassium.chatName',ws=null,rooms=[],history={},room='',name='',retry=0,errTimer=0,started=false;
+var HASH='<svg viewBox="0 0 24 24" aria-hidden="true"><line x1="4" x2="20" y1="9" y2="9"/><line x1="4" x2="20" y1="15" y2="15"/><line x1="10" x2="8" y1="3" y2="21"/><line x1="16" x2="14" y1="3" y2="21"/></svg>';
+function store(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);}catch(e){}return null;}
+function live(){return !!ws&&ws.readyState===1;}
+function say(m){if(live())ws.send(JSON.stringify(m));}
+function showErr(t){err.textContent=t;clearTimeout(errTimer);errTimer=setTimeout(function(){err.textContent='';},5000);}
+function showForms(){nameForm.hidden=!!name;sendForm.hidden=!name;me.textContent=name;}
+
+function connect(){
+  count.textContent='Connecting…';
+  ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/chat');
+  ws.onopen=function(){retry=0;var n=store(KEY);if(n)say({type:'join',name:n});};
+  ws.onmessage=function(e){var m;try{m=JSON.parse(e.data);}catch(x){return;}handle(m);};
+  ws.onclose=function(){ws=null;count.textContent='Offline. Reconnecting…';setTimeout(connect,Math.min(30000,1500*Math.pow(2,retry++)));};
+}
+function handle(m){
+  if(m.type==='hello'){
+    rooms=m.rooms||[];history=m.history||{};
+    if(!rooms.some(function(r){return r.id===room;}))room=rooms[0]?rooms[0].id:'';
+    renderRooms();renderLog();
+    if(!name&&!store(KEY))showForms();
+  }else if(m.type==='online')count.textContent=m.count+' online';
+  else if(m.type==='joined'){name=m.name;store(KEY,name);nameErr.textContent='';showForms();renderLog();}
+  else if(m.type==='error'){if(name)showErr(m.text);else{nameErr.textContent=m.text;showForms();}}
+  else if(m.type==='msg'){
+    var list=history[m.room]||(history[m.room]=[]);
+    list.push(m);if(list.length>100)list.shift();
+    if(m.room===room)add(m);
+  }
+}
+
+function renderRooms(){
+  roomsEl.textContent='';
+  rooms.forEach(function(r){
+    var b=document.createElement('button');b.type='button';b.className='ch-room';b.setAttribute('role','tab');
+    b.setAttribute('aria-selected',r.id===room?'true':'false');
+    b.innerHTML=HASH;b.appendChild(document.createTextNode(r.name));
+    b.addEventListener('click',function(){room=r.id;renderRooms();renderLog();});
+    roomsEl.appendChild(b);
+  });
+  var r=rooms.find(function(x){return x.id===room;});
+  about.textContent=r&&r.about||'';text.placeholder='Message #'+(r?r.name:'');
+}
+function line(m){
+  var d=document.createElement('div');d.className='ch-msg'+(name&&m.name===name?' mine':'');
+  var b=document.createElement('b');b.textContent=m.name;
+  var t=document.createElement('time');t.textContent=new Date(m.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+  var p=document.createElement('p');p.textContent=m.text;
+  d.appendChild(b);d.appendChild(t);d.appendChild(p);return d;
+}
+function renderLog(){
+  log.textContent='';
+  var list=history[room]||[];
+  if(!list.length){var e=document.createElement('p');e.className='ch-empty';e.textContent='No messages yet. Say hi!';log.appendChild(e);}
+  list.forEach(function(m){log.appendChild(line(m));});
+  log.scrollTop=log.scrollHeight;
+}
+function add(m){
+  var empty=log.querySelector('.ch-empty');if(empty)empty.remove();
+  var near=log.scrollHeight-log.scrollTop-log.clientHeight<80;
+  log.appendChild(line(m));
+  while(log.children.length>100)log.firstChild.remove();
+  if(near||m.name===name)log.scrollTop=log.scrollHeight;
+}
+
+nameIn.value=store(KEY)||'';
+nameForm.addEventListener('submit',function(e){
+  e.preventDefault();var v=nameIn.value.trim();if(!v)return;
+  if(!live()){nameErr.textContent='Not connected yet. Try again in a moment.';return;}
+  say({type:'join',name:v});
+});
+$('ch-rename').addEventListener('click',function(){name='';nameIn.value=store(KEY)||'';showForms();nameIn.focus();});
+sendForm.addEventListener('submit',function(e){
+  e.preventDefault();var v=text.value.trim();if(!v)return;
+  if(!live()){showErr('Not connected. Reconnecting…');return;}
+  say({type:'say',room:room,text:v});text.value='';
+});
+
+/* connect the first time the tab is opened, then stay connected */
+function onView(){
+  if(view.hidden||started)return;
+  started=true;
+  if(!/^https?:$/.test(location.protocol)){count.textContent='Chat needs Potassium’s server.';return;}
+  connect();
+}
+new MutationObserver(onView).observe(view,{attributes:true,attributeFilter:['hidden']});
+onView();
 })();
 </script>
 </body>

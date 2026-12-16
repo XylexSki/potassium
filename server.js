@@ -9,6 +9,7 @@ import { createBloxHandler } from "./blox.js";
 import { handleGp } from "./gp.js";
 import { handleMx } from "./mx.js";
 import { createRelay, handleRelayStatus } from "./bloxrelay.js";
+import { createChat } from "./chat.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT) || 3030;
@@ -74,8 +75,11 @@ app.get("/", (req, res) => {
 const server = http.createServer(app);
 // Roblox gameplay relay (WebSocket at /blox-relay), used only when that setting is on.
 const handleRelayUpgrade = createRelay();
+// Chat tab (WebSocket at /chat).
+const handleChatUpgrade = createChat();
 server.on("upgrade", (req, socket, head) => {
   if (handleRelayUpgrade(req, socket, head)) return;
+  if (handleChatUpgrade(req, socket, head)) return;
   if (routeUpgrade(req, socket, head)) return;
   socket.destroy();
 });
