@@ -1,4 +1,5 @@
-// /chat: the Chat tab's WebSocket. Everyone online is in every room; the page shows one room at a time.
+// /chat: the Chat tab's WebSocket. Everyone online is in every room; the page shows one room at a time,
+// and everyone sees who's online.
 // The last messages of each room are kept in memory only, so they're gone when the server restarts
 // (on Render's free plan, that's also when it goes to sleep).
 //
@@ -35,13 +36,21 @@ export function createChat() {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
   const send = (ws, msg) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(msg));
   const everyone = (msg) => wss.clients.forEach((ws) => send(ws, msg));
-  const online = () => everyone({ type: "online", count: wss.clients.size });
+  const names = new Map(); // connection -> username, for everyone who picked one
+  // Who's here: every username once, and how many are reading without one.
+  const online = () => {
+    const list = [...new Set(names.values())].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+    everyone({ type: "online", count: wss.clients.size, guests: wss.clients.size - names.size, names: list });
+  };
 
   wss.on("connection", (ws) => {
     let name = null;
     const sent = []; // times of this person's recent messages
     ws.on("error", () => {}); // a broken connection just closes
-    ws.on("close", online);
+    ws.on("close", () => {
+      names.delete(ws);
+      online();
+    });
     send(ws, { type: "hello", rooms: ROOMS, history: Object.fromEntries(history) });
     online();
     ws.on("message", (data) => {
@@ -53,7 +62,10 @@ export function createChat() {
       }
       if (msg?.type === "join") {
         name = cleanName(msg.name);
-        return send(ws, name ? { type: "joined", name } : { type: "error", text: "Usernames are 2 to 20 letters, numbers, spaces, dots, dashes or underscores." });
+        if (name) names.set(ws, name);
+        else names.delete(ws);
+        send(ws, name ? { type: "joined", name } : { type: "error", text: "Usernames are 2 to 20 letters, numbers, spaces, dots, dashes or underscores." });
+        return online();
       }
       if (msg?.type !== "say") return;
       if (!name) return send(ws, { type: "error", text: "Pick a username first." });

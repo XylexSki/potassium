@@ -169,6 +169,12 @@ main,footer{margin-left:var(--side)}
 .gp-app.lp .gp-lp-note{display:block}
 .gp-lp{position:relative;margin-top:22px;height:max(420px,calc(100vh - 190px));border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#0d0d0e}
 .gp-lp[hidden]{display:none}
+/* Lumin through Potassium's server fills the page below the header, like a game */
+.gp:has(> .gp-app.lp:not([hidden])){max-width:none;padding:0}
+.gp-app.lp:not([hidden]){display:flex;flex-direction:column;height:calc(100vh - 65px);height:calc(100dvh - 65px)}
+.gp-app.lp .gp-bar{padding:10px 24px;border-bottom:1px solid var(--line)}
+.gp-app.lp .gp-lp{flex:1;height:auto;margin:0;border:0;border-radius:0}
+body:has(#view-games:not([hidden]) .gp-app.lp:not([hidden])) footer{display:none}
 #gp-lp-frame{width:100%;height:100%;border:0;background:#0d0d0e}
 .gp-lp-status{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;color:var(--muted);background:var(--panel);transition:opacity .3s}
 .gp-lp-status[hidden]{display:none}
@@ -457,24 +463,26 @@ html.no-motion *{transition:none!important;scroll-behavior:auto!important}
   .mu-video{right:12px;bottom:160px;width:calc(100vw - var(--side) - 24px);max-width:356px}
 }
 /* ---- Chat tab ---- */
-.ch{max-width:1000px;margin:0 auto;padding:22px 28px 28px}
-.ch-top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+/* fills the page below the header; the footer steps aside while it's open */
+.ch{display:flex;flex-direction:column;height:calc(100vh - 65px);height:calc(100dvh - 65px)}
+body:has(#view-chat:not([hidden])) footer{display:none}
+.ch-top{display:flex;align-items:center;gap:14px;padding:12px 24px;border-bottom:1px solid var(--line)}
 .ch svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.ch-rooms{flex:1;display:flex;gap:6px;flex-wrap:wrap}
+.ch-rooms{display:flex;gap:6px;flex-wrap:wrap}
 .ch-room{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 14px 0 10px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--muted);font:600 14px var(--sans);cursor:pointer;transition:color .2s,border-color .2s,background .2s}
 .ch-room:hover{color:var(--text);border-color:var(--muted)}
 .ch-room[aria-selected="true"]{background:var(--panel2);color:var(--text)}
-.ch-online{display:inline-flex;align-items:center;gap:8px;color:var(--muted);font-size:14px}
-.ch-box{display:flex;flex-direction:column;height:max(420px,calc(100vh - 210px));height:max(420px,calc(100dvh - 210px));border:1px solid var(--line);border-radius:14px;background:var(--panel);overflow:hidden}
-.ch-about{padding:12px 18px;border-bottom:1px solid var(--line);color:var(--muted);font-size:14px}
-.ch-log{flex:1;overflow-y:auto;padding:10px 18px}
+.ch-about{flex:1;min-width:0;color:var(--muted);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ch-main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 240px}
+.ch-conv{display:flex;flex-direction:column;min-height:0}
+.ch-log{flex:1;overflow-y:auto;padding:12px 24px}
 .ch-msg{padding:6px 0}
 .ch-msg b{font-size:15px}
 .ch-msg.mine b::after{content:" (you)";color:var(--muted);font-weight:500}
 .ch-msg time{margin-left:8px;color:var(--muted);font-size:12px}
 .ch-msg p{font-size:15px;overflow-wrap:anywhere}
 .ch-empty{padding:48px 0;color:var(--muted);text-align:center}
-.ch-bottom{padding:12px 14px;border-top:1px solid var(--line)}
+.ch-bottom{padding:12px 24px 16px;border-top:1px solid var(--line)}
 .ch-bottom label{display:block;font-weight:700;margin-bottom:8px}
 .ch-field{display:flex;gap:8px}
 .ch-field input{flex:1;min-width:0;height:44px;padding:0 16px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;color:var(--text);font:500 15px var(--sans)}
@@ -491,7 +499,24 @@ html.no-motion *{transition:none!important;scroll-behavior:auto!important}
 .ch-err:empty{display:none}
 #ch-name-err{margin-top:8px}
 #ch-err{margin-left:10px}
-@media(max-width:760px){.ch{padding:18px 16px 16px}}
+.ch-members{min-height:0;overflow-y:auto;padding:16px 12px;border-left:1px solid var(--line);background:var(--panel)}
+.ch-members h3{display:flex;align-items:center;gap:8px;margin:0 8px 10px;color:var(--muted);font:700 12px var(--sans);letter-spacing:.06em;text-transform:uppercase}
+.ch-people{list-style:none;margin:0;padding:0}
+.ch-people li{padding:6px 8px;border-radius:8px;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ch-people li::before{content:"";display:inline-block;width:8px;height:8px;margin-right:10px;border-radius:50%;background:#3ba55d;vertical-align:1px}
+.ch-people li.me::after{content:" (you)";color:var(--muted);font-weight:500}
+.ch-guests{margin:8px 8px 0;color:var(--muted);font-size:13px}
+.ch-guests:empty{display:none}
+/* phones: the online list becomes a strip above the messages */
+@media(max-width:760px){
+  .ch-top,.ch-log,.ch-bottom{padding-left:16px;padding-right:16px}
+  .ch-about{display:none}
+  .ch-main{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  .ch-members{order:-1;display:flex;align-items:center;gap:10px;padding:8px 16px;overflow:auto hidden;border-left:0;border-bottom:1px solid var(--line)}
+  .ch-members h3{flex:none;margin:0}
+  .ch-people{display:flex;gap:2px}
+  .ch-guests{flex:none;margin:0}
+}
 /* Settings > Proxy */
 #st-proxy .st-row{border-bottom:0;padding:14px 0}
 #st-proxy .st-msg{margin-top:0}
@@ -726,10 +751,10 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
   <div class="ch-top">
     <h2 class="mu-title">Chat</h2>
     <div class="ch-rooms" id="ch-rooms" role="tablist" aria-label="Rooms"></div>
-    <span class="ch-online"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/></svg><span id="ch-count"></span></span>
-  </div>
-  <div class="ch-box">
     <p class="ch-about" id="ch-about"></p>
+  </div>
+  <div class="ch-main">
+  <div class="ch-conv">
     <div class="ch-log" id="ch-log" role="log" aria-live="polite"></div>
     <form class="ch-bottom" id="ch-name-form" autocomplete="off" hidden>
       <label for="ch-name-in">Pick a username to chat</label>
@@ -740,6 +765,12 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
       <div class="ch-field"><input id="ch-text" maxlength="500" aria-label="Message"><button class="ch-sendbtn" type="submit" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.1 5.43a1 1 0 0 1 1.28-1.35l17 7a1 1 0 0 1 0 1.84l-17 7a1 1 0 0 1-1.28-1.35l2.5-5.28a3 3 0 0 0 0-2.58z"/><path d="M22 12H6"/></svg></button></div>
       <p class="ch-me">Chatting as <b id="ch-me"></b> · <button type="button" class="ch-link" id="ch-rename"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg>Change</button><span class="ch-err" id="ch-err"></span></p>
     </form>
+  </div>
+  <aside class="ch-members" aria-label="Who’s online">
+    <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/></svg><span id="ch-count"></span></h3>
+    <ul class="ch-people" id="ch-people"></ul>
+    <p class="ch-guests" id="ch-guests"></p>
+  </aside>
   </div>
 </div>
 </div>
@@ -2520,7 +2551,7 @@ setPlayIcon();
    so a room added there shows up here by itself. Your username is kept in this browser. */
 (function(){
 var $=function(id){return document.getElementById(id);};
-var view=$('view-chat'),roomsEl=$('ch-rooms'),count=$('ch-count'),about=$('ch-about'),log=$('ch-log'),
+var view=$('view-chat'),roomsEl=$('ch-rooms'),count=$('ch-count'),people=$('ch-people'),guests=$('ch-guests'),about=$('ch-about'),log=$('ch-log'),
     nameForm=$('ch-name-form'),nameIn=$('ch-name-in'),nameErr=$('ch-name-err'),
     sendForm=$('ch-send'),text=$('ch-text'),me=$('ch-me'),err=$('ch-err');
 var KEY='potassium.chatName',ws=null,rooms=[],history={},room='',name='',retry=0,errTimer=0,started=false;
@@ -2536,7 +2567,7 @@ function connect(){
   ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/chat');
   ws.onopen=function(){retry=0;var n=store(KEY);if(n)say({type:'join',name:n});};
   ws.onmessage=function(e){var m;try{m=JSON.parse(e.data);}catch(x){return;}handle(m);};
-  ws.onclose=function(){ws=null;count.textContent='Offline. Reconnecting…';setTimeout(connect,Math.min(30000,1500*Math.pow(2,retry++)));};
+  ws.onclose=function(){ws=null;count.textContent='Offline. Reconnecting…';people.textContent='';guests.textContent='';setTimeout(connect,Math.min(30000,1500*Math.pow(2,retry++)));};
 }
 function handle(m){
   if(m.type==='hello'){
@@ -2544,7 +2575,7 @@ function handle(m){
     if(!rooms.some(function(r){return r.id===room;}))room=rooms[0]?rooms[0].id:'';
     renderRooms();renderLog();
     if(!name&&!store(KEY))showForms();
-  }else if(m.type==='online')count.textContent=m.count+' online';
+  }else if(m.type==='online')showOnline(m);
   else if(m.type==='joined'){name=m.name;store(KEY,name);nameErr.textContent='';showForms();renderLog();}
   else if(m.type==='error'){if(name)showErr(m.text);else{nameErr.textContent=m.text;showForms();}}
   else if(m.type==='msg'){
@@ -2554,6 +2585,12 @@ function handle(m){
   }
 }
 
+function showOnline(m){
+  count.textContent=m.count+' online';
+  people.textContent='';
+  (m.names||[]).forEach(function(n){var li=document.createElement('li');li.textContent=n;if(n===name)li.className='me';people.appendChild(li);});
+  guests.textContent=m.guests?m.guests+(m.guests===1?' person':' people')+' reading without a name':'';
+}
 function renderRooms(){
   roomsEl.textContent='';
   rooms.forEach(function(r){
