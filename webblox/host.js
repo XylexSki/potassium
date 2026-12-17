@@ -79,6 +79,16 @@ const say = (text) => {
   status.textContent = text;
 };
 
+// Potassium: why the game connection failed, added under Roblox's own error (such as
+// 279), since a school Chromebook usually has no developer console to read it in.
+function note(text) {
+  const p = document.createElement("p");
+  p.className = "potassium-note";
+  p.textContent = text;
+  document.getElementById("loading-error-leave").before(p);
+}
+new BroadcastChannel("potassium-relay").onmessage = (event) => note(`Potassium's relay: ${event.data}`);
+
 // ---- Wisp transport ---------------------------------------------------------
 
 // Opened with ?wisp=<server> (the opener may be on another origin, so
@@ -236,7 +246,10 @@ function withGameFqdn(body) {
     const json = JSON.parse(new TextDecoder().decode(body));
     if (!json?.joinScript || json.joinScript.gameFqdn) return body;
     const fqdn = qdmuxFqdn(json.joinScript);
-    if (!fqdn) return body;
+    if (!fqdn) {
+      note("Roblox's join answer had no game server address this page could work out.");
+      return body;
+    }
     json.joinScript.gameFqdn = fqdn;
     return new TextEncoder().encode(JSON.stringify(json)).buffer;
   } catch {

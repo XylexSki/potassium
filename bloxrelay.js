@@ -18,6 +18,7 @@
 //          5 stream reset (payload: error code u32)  6 incoming stream opened
 //          7 stop reading an incoming stream
 import { createSocket } from "node:dgram";
+import { lookup } from "node:dns/promises";
 import { WebSocketServer } from "ws";
 
 export const RELAY_PATH = "/blox-relay";
@@ -38,10 +39,22 @@ const STREAM_PAUSE_AT = 4 * 1024 * 1024; // queued bytes before stream reading w
 const T = { DATAGRAM: 1, OPEN: 2, DATA: 3, FIN: 4, RESET: 5, INCOMING: 6, STOP: 7 };
 
 let library = null;
+// Hosts whose certificate the library just rejected. Every handshake failure reads
+// "Opening handshake failed.", so this and the timing let whyNot() say which it was.
+const badCert = new Set();
 async function loadLibrary() {
   if (!library) {
     library = import("@fails-components/webtransport").then(async (mod) => {
       await mod.quicheLoaded;
+      // The native code looks this check up on globalThis each time it verifies a certificate.
+      const check = globalThis.FAILSVerifyProof;
+      if (typeof check === "function") {
+        globalThis.FAILSVerifyProof = (obj) => {
+          const ok = check(obj);
+          if (!ok) badCert.add(obj.hostname);
+          return ok;
+        };
+      }
       return mod;
     });
     library.catch(() => {
@@ -62,6 +75,14 @@ function allowed(raw) {
   const host = url.hostname.toLowerCase();
   if (host.endsWith(".qdmux.roblox.com") || TEST_HOSTS.has(host)) return url;
   return null;
+}
+
+// The library waits 8 s for the QUIC handshake, then 2 s for WebTransport support.
+function whyNot(host, ms, error) {
+  const after = `(after ${(ms / 1000).toFixed(1)} s)`;
+  if (badCert.delete(host)) return `The game server's certificate didn't pass this server's check ${after}.`;
+  if (ms >= 7500) return `The game server didn't answer this server ${after}.`;
+  return `The game server turned the connection down: ${error?.message || "no reason given"} ${after}`;
 }
 
 function frame(type, id, payload) {
@@ -165,6 +186,14 @@ function relaySession(ws) {
   async function open(message) {
     const url = allowed(message.url);
     if (!url) return finish(0, "", "That address isn't a Roblox game server.");
+    // The library's own lookup failure throws where nothing catches it (its socket has no
+    // jsobj yet), which takes the whole server down, so a name that won't resolve stops here.
+    try {
+      await lookup(url.hostname);
+    } catch {
+      return finish(0, "", "The game server's address doesn't resolve on this server.");
+    }
+    if (done) return;
     if (active >= MAX_SESSIONS) return finish(0, "", "The relay is busy. Try again in a minute.");
     active++;
     counted = true;
@@ -181,6 +210,7 @@ function relaySession(ws) {
     const hashes = (Array.isArray(message.hashes) ? message.hashes : [])
       .filter((h) => typeof h === "string" && h.length <= 128)
       .map((h) => ({ algorithm: "sha-256", value: Buffer.from(h, "base64") }));
+    const started = Date.now();
     try {
       wt = new mod.WebTransport(url.href, {
         ...(hashes.length ? { serverCertificateHashes: hashes } : {}),
@@ -189,15 +219,19 @@ function relaySession(ws) {
     } catch (error) {
       return finish(0, "", error?.message || error);
     }
+    try {
+      await wt.ready;
+    } catch (error) {
+      wt.closed.catch(() => {});
+      const why = whyNot(url.hostname, Date.now() - started, error);
+      console.warn("[blox-relay]", url.hostname, why);
+      return finish(0, "", why);
+    }
+    // Watched only once ready, so a failed handshake reports whyNot() and not the library's message.
     wt.closed.then(
       (info) => finish(info?.closeCode ?? 0, info?.reason ?? ""),
       (error) => finish(0, "", error?.message || "connection lost"),
     );
-    try {
-      await wt.ready;
-    } catch (error) {
-      return finish(0, "", error?.message || "couldn't connect to the game server");
-    }
     if (done) return;
     datagramWriter = wt.datagrams.writable.getWriter();
     const size = typeof wt.datagrams.maxDatagramSize === "number" ? wt.datagrams.maxDatagramSize : 1200;

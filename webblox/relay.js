@@ -43,6 +43,11 @@
     return out;
   }
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  // Workers have no page to write on, so host.js shows these on Roblox's error panel.
+  function tell(text) {
+    console.warn("[Potassium relay]", text);
+    try { var bc = new BroadcastChannel("potassium-relay"); bc.postMessage(String(text)); bc.close(); } catch (e) {}
+  }
 
   function RelayWebTransport(url, options) {
     var self = this;
@@ -189,7 +194,7 @@
         } else if (m.t === "closed") {
           end({ closeCode: m.code >>> 0, reason: String(m.reason || "") });
         } else if (m.t === "error") {
-          console.warn("[Potassium relay]", m.message);
+          tell(m.message);
           end(null, relayError(String(m.message || "relay error")));
         }
         return;
@@ -217,7 +222,10 @@
     };
     ws.onerror = function () {};
     ws.onclose = function () {
-      if (state !== "closed") end(null, relayError(state === "connecting" ? "Couldn't reach Potassium's gameplay relay" : "The gameplay relay disconnected"));
+      if (state === "closed") return;
+      var text = state === "connecting" ? "Couldn't reach Potassium's gameplay relay" : "The gameplay relay disconnected";
+      tell(text);
+      end(null, relayError(text));
     };
   }
 
