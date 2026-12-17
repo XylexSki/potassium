@@ -655,6 +655,26 @@ function loadScript(src) {
   });
 }
 
+// The engine picks WebGPU whenever the browser has navigator.gpu and stops with
+// "Unable to start Roblox" when it gets no usable adapter (common on Chromebooks
+// and managed devices), so ask for WebGL then, as WasmPlayer.js's ?renderer= allows.
+// shortcut: ?renderer= works only while the pinned flag FFlagWebClientRenderQueryParams
+// is on; if a new engine turns it off, rewrite FFlagWasmPreferWebGPU in sw.js instead.
+async function chooseRenderer() {
+  const url = new URL(location.href);
+  if (url.searchParams.has("renderer")) return;
+  try {
+    const adapter = await navigator.gpu?.requestAdapter({ powerPreference: "high-performance" });
+    // The same check WasmPlayer.js makes before it gives up on WebGPU.
+    if (adapter?.features.has("texture-compression-bc") || adapter?.features.has("texture-compression-etc2")) return;
+  } catch {}
+  if (!document.createElement("canvas").getContext("webgl2")) {
+    throw new Error("This browser can't draw Roblox: it has no WebGPU or WebGL 2. Turn on hardware acceleration (graphics acceleration) in the browser's settings, then reload.");
+  }
+  url.searchParams.set("renderer", "webgl");
+  history.replaceState(history.state, "", url);
+}
+
 async function boot() {
   if (!window.crossOriginIsolated) {
     throw new Error("This page is not cross-origin isolated, so the engine cannot use shared memory.");
@@ -669,6 +689,7 @@ async function boot() {
   say("Checking your Roblox session…");
   await ensureSession();
   say("Starting…");
+  await chooseRenderer();
   // What Roblox's WasmLoader.js leaves behind for WasmPlayer.js. channel null
   // keeps the engine on the production flags and channel.
   window.__wasmLoaderContext = { engineBase: ENGINE_BASE, channel: null, server: "prod" };

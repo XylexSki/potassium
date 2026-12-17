@@ -173,6 +173,10 @@ export function createBloxHandler(paths) {
       if (!ENGINE_PATH.test(enginePath) || enginePath.split("/").some((part) => part === "." || part === "..")) return notFound(res);
       const path = resolve(engine, normalize(enginePath));
       if (!path.startsWith(`${engine}${sep}`)) return notFound(res);
+      // WasmPlayer.js asks for WebClient.wasm.br and .gz before WebClient.wasm. With the
+      // engine on disk, send it on to the plain name, which serveFile answers with the 36 MB
+      // gzip copy, instead of relaying Roblox's .br decoded (100 MB) from the CDN each time.
+      if (/\.(br|gz)$/.test(path) && (await fileInfo(path.slice(0, -3)))) return notFound(res);
       if (await serveFile(req, res, path)) return;
       return fromCdn(req, res, enginePath);
     } catch (error) {
