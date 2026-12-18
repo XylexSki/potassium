@@ -17,6 +17,7 @@
 //          1 datagram  2 open send stream  3 stream data  4 stream end
 //          5 stream reset (payload: error code u32)  6 incoming stream opened
 //          7 stop reading an incoming stream
+import { randomFillSync } from "node:crypto";
 import { createSocket } from "node:dgram";
 import { lookup } from "node:dns/promises";
 import { WebSocketServer } from "ws";
@@ -83,6 +84,16 @@ function whyNot(host, ms, error) {
   if (badCert.delete(host)) return `The game server's certificate didn't pass this server's check ${after}.`;
   if (ms >= 7500) return `The game server didn't answer this server ${after}.`;
   return `The game server turned the connection down: ${error?.message || "no reason given"} ${after}`;
+}
+
+// After a silent handshake: does the game server's address answer a bare QUIC probe,
+// and does QUIC reach anything at all from here? Tells a blocked host from a refused ticket.
+async function probeReport(address, port) {
+  const [game, any] = await Promise.all([
+    udpAnswers(quicProbe(), port, address),
+    udpAnswers(quicProbe(), 443, "1.1.1.1"),
+  ]);
+  return ` QUIC test: the game server's address (${address}:${port}) ${game ? "answered" : "didn't answer"}; Cloudflare ${any ? "answered" : "didn't answer"}.`;
 }
 
 function frame(type, id, payload) {
@@ -188,8 +199,9 @@ function relaySession(ws) {
     if (!url) return finish(0, "", "That address isn't a Roblox game server.");
     // The library's own lookup failure throws where nothing catches it (its socket has no
     // jsobj yet), which takes the whole server down, so a name that won't resolve stops here.
+    let address;
     try {
-      await lookup(url.hostname);
+      ({ address } = await lookup(url.hostname, { family: 4 }));
     } catch {
       return finish(0, "", "The game server's address doesn't resolve on this server.");
     }
@@ -223,8 +235,9 @@ function relaySession(ws) {
       await wt.ready;
     } catch (error) {
       wt.closed.catch(() => {});
-      const why = whyNot(url.hostname, Date.now() - started, error);
-      console.warn("[blox-relay]", url.hostname, why);
+      let why = whyNot(url.hostname, Date.now() - started, error);
+      if (/didn't answer/.test(why)) why += await probeReport(address, Number(url.port) || 443);
+      console.warn("[blox-relay]", url.hostname, address, why);
       return finish(0, "", why);
     }
     // Watched only once ready, so a failed handshake reports whyNot() and not the library's message.
@@ -312,10 +325,8 @@ function relaySession(ws) {
   }, 15000);
 }
 
-// GET /blox-relay/status: can this server run the relay? Checks that the WebTransport
-// library loads and that it can send and receive UDP (a DNS lookup to 1.1.1.1),
-// which the connection to Roblox's game servers needs. Settings shows the answer.
-function udpWorks() {
+// Sends one UDP packet and reports whether anything comes back within 3 s.
+function udpAnswers(packet, port, host) {
   return new Promise((resolve) => {
     const socket = createSocket("udp4");
     const finish = (ok) => {
@@ -328,18 +339,47 @@ function udpWorks() {
     const timer = setTimeout(() => finish(false), 3000);
     socket.on("error", () => finish(false));
     socket.on("message", () => finish(true));
-    // a DNS query for roblox.com (A record)
-    const name = Buffer.concat([Buffer.from([6]), Buffer.from("roblox"), Buffer.from([3]), Buffer.from("com"), Buffer.from([0])]);
-    const query = Buffer.concat([Buffer.from([0x13, 0x37, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0]), name, Buffer.from([0, 1, 0, 1])]);
-    socket.send(query, 53, "1.1.1.1", (error) => error && finish(false));
+    socket.send(packet, port, host, (error) => error && finish(false));
   });
 }
+
+// a DNS query for roblox.com (A record)
+const DNS_QUERY = Buffer.concat([
+  Buffer.from([0x13, 0x37, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 6]),
+  Buffer.from("roblox"),
+  Buffer.from([3]),
+  Buffer.from("com"),
+  Buffer.from([0, 0, 1, 0, 1]),
+]);
+
+// A QUIC Initial-sized packet with an unused version: any QUIC server answers it
+// with a Version Negotiation packet (RFC 9000 6.1), so an answer shows that QUIC
+// traffic gets out of this server and back.
+export function quicProbe() {
+  const packet = Buffer.alloc(1200);
+  packet[0] = 0xc0;
+  packet.writeUInt32BE(0x1a2a3a4a, 1);
+  packet[5] = 8;
+  randomFillSync(packet, 6, 8);
+  packet[14] = 8;
+  randomFillSync(packet, 15, 8);
+  return packet;
+}
+
+// GET /blox-relay/status: can this server run the relay? Checks that the WebTransport
+// library loads, that UDP works at all (a DNS lookup to 1.1.1.1) and that QUIC gets
+// out (a probe to 1.1.1.1:443), which the connection to Roblox's game servers needs.
+// Settings shows the answer.
 let statusCache = null;
 export async function handleRelayStatus(req, res, next) {
   if (req.path !== `${RELAY_PATH}/status`) return next();
   if (!statusCache || Date.now() - statusCache.at > 60000) {
-    const [lib, udp] = await Promise.all([loadLibrary().then(() => true, () => false), udpWorks()]);
-    statusCache = { at: Date.now(), body: { library: lib, udp } };
+    const [lib, udp, quic] = await Promise.all([
+      loadLibrary().then(() => true, () => false),
+      udpAnswers(DNS_QUERY, 53, "1.1.1.1"),
+      udpAnswers(quicProbe(), 443, "1.1.1.1"),
+    ]);
+    statusCache = { at: Date.now(), body: { library: lib, udp, quic } };
   }
   res.set("cache-control", "no-store").json(statusCache.body);
 }
