@@ -14,6 +14,21 @@
 // roblox.com's Play button opens this page (integrations/scramjet/plugin.ts).
 
 const ROOT = new URL("./", import.meta.url);
+// Potassium: the Roblox tab passes its Roblox settings in the link (?relay=1|"" and ?mem=),
+// since this tab's storage can differ from the page that opened it. Kept for the joins that follow.
+(function takeSettings() {
+  const url = new URL(location.href);
+  for (const [param, key] of [["relay", "potassium.robloxRelay"], ["mem", "potassium.robloxMemory"]]) {
+    const value = url.searchParams.get(param);
+    if (value === null) continue;
+    try {
+      if (value) localStorage.setItem(key, value);
+      else localStorage.removeItem(key);
+    } catch {}
+    url.searchParams.delete(param);
+  }
+  history.replaceState(history.state, "", url);
+})();
 // Potassium: Settings > Roblox > "Route gameplay through Potassium" (experimental).
 // engine-relay/ serves the same engine with webblox/relay.js in front of
 // WebClient.js, which sends game-server traffic through this site's /blox-relay.

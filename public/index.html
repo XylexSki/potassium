@@ -2121,7 +2121,15 @@ function check(){
   }).catch(function(){ready=false;say('Couldn’t reach Potassium’s server.',true);return false;});
 }
 function open(search){
-  var url='/blox/'+(search||'');
+  /* the Roblox settings go in the link: Potassium embedded in another page (about:blank, a cloak) keeps
+     its own storage, which the Roblox page, a tab of its own, can't read */
+  var q=new URLSearchParams(search||'');
+  try{
+    q.set('relay',localStorage.getItem('potassium.robloxRelay')||'');
+    var mem=localStorage.getItem('potassium.robloxMemory'),wisp=localStorage.getItem('blox.wisp');
+    if(mem)q.set('mem',mem);if(wisp)q.set('wisp',wisp);
+  }catch(e){}
+  var url='/blox/?'+q;
   var w=window.open(url,'_blank','noopener');
   if(!w)location.href=url;
 }
