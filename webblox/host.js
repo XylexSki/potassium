@@ -79,9 +79,10 @@ const say = (text) => {
   status.textContent = text;
 };
 
-// Potassium: why the game connection failed, added under Roblox's own error (such as
-// 279), since a school Chromebook usually has no developer console to read it in.
+// Potassium: how the join went (route, address, relay), listed under Roblox's own error
+// (such as 279), since a school Chromebook usually has no developer console to read it in.
 function note(text) {
+  if (document.querySelectorAll(".potassium-note").length >= 12) return;
   const p = document.createElement("p");
   p.className = "potassium-note";
   p.textContent = text;
@@ -244,12 +245,17 @@ function qdmuxFqdn(joinScript) {
 function withGameFqdn(body) {
   try {
     const json = JSON.parse(new TextDecoder().decode(body));
-    if (!json?.joinScript || json.joinScript.gameFqdn) return body;
+    if (!json?.joinScript) return body;
+    if (json.joinScript.gameFqdn) {
+      note("Roblox's join answer gave the game server's address.");
+      return body;
+    }
     const fqdn = qdmuxFqdn(json.joinScript);
     if (!fqdn) {
       note("Roblox's join answer had no game server address this page could work out.");
       return body;
     }
+    note("This page worked out the game server's address from Roblox's join answer.");
     json.joinScript.gameFqdn = fqdn;
     return new TextEncoder().encode(JSON.stringify(json)).buffer;
   } catch {
@@ -699,6 +705,7 @@ async function boot() {
   // The engine only joins experiences: without a place it logs "no startup
   // place id" and exits, so pick one here first.
   if (!placeId || !/^[1-9]\d{0,18}$/.test(placeId)) return showLauncher();
+  note(RELAY_GAMEPLAY ? "Gameplay route: through Potassium's relay." : "Gameplay route: straight to Roblox (the relay setting is off).");
   say("Checking your Roblox session…");
   await ensureSession();
   say("Starting…");

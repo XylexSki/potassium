@@ -177,6 +177,7 @@
     };
 
     ws.onopen = function () {
+      tell("connecting to Roblox's game server…");
       var hashes = [];
       (options.serverCertificateHashes || []).forEach(function (h) {
         if (h && h.value) { try { hashes.push(base64(h.value)); } catch (e) {} }
@@ -188,10 +189,12 @@
         var m;
         try { m = JSON.parse(ev.data); } catch (e) { return; }
         if (m.t === "ready" && state === "connecting") {
+          tell("connected to Roblox's game server.");
           state = "open";
           if (typeof m.maxDatagramSize === "number" && m.maxDatagramSize > 0) self.datagrams.maxDatagramSize = m.maxDatagramSize;
           readyRes();
         } else if (m.t === "closed") {
+          tell("Roblox's game server closed the connection (code " + (m.code >>> 0) + (m.reason ? ", " + m.reason : "") + ").");
           end({ closeCode: m.code >>> 0, reason: String(m.reason || "") });
         } else if (m.t === "error") {
           tell(m.message);
