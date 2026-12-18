@@ -91,9 +91,9 @@ function whyNot(host, ms, error) {
 async function probeReport(address, port) {
   const [game, any] = await Promise.all([
     udpAnswers(quicProbe(), port, address),
-    udpAnswers(quicProbe(), 443, "1.1.1.1"),
+    quicGetsOut(),
   ]);
-  return ` QUIC test: the game server's address (${address}:${port}) ${game ? "answered" : "didn't answer"}; Cloudflare ${any ? "answered" : "didn't answer"}.`;
+  return ` QUIC test: the game server's address (${address}:${port}) ${game ? "answered" : "didn't answer"}; ${QUIC_SITES.join(" or ")} ${any ? "answered" : "didn't answer"}.`;
 }
 
 function frame(type, id, payload) {
@@ -352,6 +352,15 @@ const DNS_QUERY = Buffer.concat([
   Buffer.from([0, 0, 1, 0, 1]),
 ]);
 
+// Sites known to serve HTTP/3; QUIC "gets out" when either answers the probe.
+const QUIC_SITES = ["cloudflare.com", "www.google.com"];
+async function quicGetsOut() {
+  const tries = QUIC_SITES.map((host) =>
+    lookup(host, { family: 4 }).then(({ address }) => udpAnswers(quicProbe(), 443, address), () => false),
+  );
+  return (await Promise.all(tries)).some(Boolean);
+}
+
 // A QUIC Initial-sized packet with an unused version: any QUIC server answers it
 // with a Version Negotiation packet (RFC 9000 6.1), so an answer shows that QUIC
 // traffic gets out of this server and back.
@@ -368,7 +377,7 @@ export function quicProbe() {
 
 // GET /blox-relay/status: can this server run the relay? Checks that the WebTransport
 // library loads, that UDP works at all (a DNS lookup to 1.1.1.1) and that QUIC gets
-// out (a probe to 1.1.1.1:443), which the connection to Roblox's game servers needs.
+// out (a probe to sites that serve HTTP/3), which the connection to Roblox's game servers needs.
 // Settings shows the answer.
 let statusCache = null;
 export async function handleRelayStatus(req, res, next) {
@@ -377,7 +386,7 @@ export async function handleRelayStatus(req, res, next) {
     const [lib, udp, quic] = await Promise.all([
       loadLibrary().then(() => true, () => false),
       udpAnswers(DNS_QUERY, 53, "1.1.1.1"),
-      udpAnswers(quicProbe(), 443, "1.1.1.1"),
+      quicGetsOut(),
     ]);
     statusCache = { at: Date.now(), body: { library: lib, udp, quic } };
   }
