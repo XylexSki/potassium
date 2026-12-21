@@ -19,7 +19,9 @@
   var PAUSE_AT = 4 * 1024 * 1024;
   // origin works in the page and in workers (including ones started from a blob: URL)
   var ORIGIN = globalThis.origin && globalThis.origin !== "null" ? globalThis.origin : globalThis.location.origin;
-  var RELAY_URL = ORIGIN.replace(/^http/, "ws") + "/blox-relay";
+  // Settings > Roblox > Relay server names another one (blox.js puts it in front of this file).
+  var OTHER_SERVER = typeof globalThis.__potassiumRelayServer === "string" ? globalThis.__potassiumRelayServer : null;
+  var RELAY_URL = OTHER_SERVER || ORIGIN.replace(/^http/, "ws") + "/blox-relay";
 
   function relayError(message, source, code) {
     var e = new Error(message);
@@ -231,7 +233,9 @@
     ws.onerror = function () {};
     ws.onclose = function () {
       if (state === "closed") return;
-      var text = state === "connecting" ? "Couldn't reach Potassium's gameplay relay" : "The gameplay relay disconnected";
+      var text = state !== "connecting" ? "The gameplay relay disconnected"
+        : OTHER_SERVER ? "Couldn't reach the relay server " + OTHER_SERVER + ", or it doesn't let this site in (BLOX_RELAY_ORIGINS)"
+        : "Couldn't reach Potassium's gameplay relay";
       tell(text);
       end(null, relayError(text));
     };

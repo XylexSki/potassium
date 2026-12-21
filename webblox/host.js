@@ -14,11 +14,15 @@
 // roblox.com's Play button opens this page (integrations/scramjet/plugin.ts).
 
 const ROOT = new URL("./", import.meta.url);
-// Potassium: the Roblox tab passes its Roblox settings in the link (?relay=1|"" and ?mem=),
+// Potassium: the Roblox tab passes its Roblox settings in the link (?relay=1|"", ?mem= and ?relayServer=),
 // since this tab's storage can differ from the page that opened it. Kept for the joins that follow.
 (function takeSettings() {
   const url = new URL(location.href);
-  for (const [param, key] of [["relay", "potassium.robloxRelay"], ["mem", "potassium.robloxMemory"]]) {
+  for (const [param, key] of [
+    ["relay", "potassium.robloxRelay"],
+    ["mem", "potassium.robloxMemory"],
+    ["relayServer", "potassium.robloxRelayServer"],
+  ]) {
     const value = url.searchParams.get(param);
     if (value === null) continue;
     try {
@@ -40,7 +44,18 @@ const RELAY_GAMEPLAY = (() => {
     return false;
   }
 })();
-const ENGINE_BASE = new URL(RELAY_GAMEPLAY ? "engine-relay" : "engine-auto", ROOT).href;
+// Settings > Roblox > Relay server: another Potassium's relay, as a wss:// address.
+const RELAY_SERVER = (() => {
+  try {
+    const url = new URL(localStorage.getItem("potassium.robloxRelayServer"));
+    return url.protocol === "wss:" ? url.href : null;
+  } catch {
+    return null;
+  }
+})();
+// The engine's worker threads can't read this page's storage, so the relay server goes in the path.
+const base64url = (text) => btoa(String.fromCharCode(...new TextEncoder().encode(text))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const ENGINE_BASE = new URL(`engine-${RELAY_GAMEPLAY ? "relay" : "auto"}${RELAY_SERVER ? `~${base64url(RELAY_SERVER)}` : ""}`, ROOT).href;
 const WISP_KEY = "blox.wisp";
 const JAR_KEY = "blox.cookies";
 const MANUAL_KEY = "blox.manual";
@@ -906,7 +921,10 @@ async function boot() {
   // The engine only joins experiences: without a place it logs "no startup
   // place id" and exits, so pick one here first.
   if (!placeId || !/^[1-9]\d{0,18}$/.test(placeId)) return showLauncher();
-  note(RELAY_GAMEPLAY ? "Gameplay route: through Potassium's relay." : "Gameplay route: straight to Roblox, through Potassium's relay if that doesn't connect.");
+  note(
+    (RELAY_GAMEPLAY ? "Gameplay route: through Potassium's relay." : "Gameplay route: straight to Roblox, through Potassium's relay if that doesn't connect.") +
+      (RELAY_SERVER ? ` Relay server: ${new URL(RELAY_SERVER).host}.` : ""),
+  );
   say("Checking your Roblox session…");
   await ensureSession();
   say("Starting…");

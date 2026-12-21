@@ -35,6 +35,20 @@ const TEST_HOSTS = new Set(
     .filter(Boolean),
 );
 const MAX_SESSIONS = Number(process.env.BLOX_RELAY_MAX_SESSIONS) || 40;
+// Other Potassium sites whose Roblox pages may use this relay (Settings > Roblox > Relay
+// server), as comma-separated origins such as https://potassium.example.com.
+const OTHER_ORIGINS = new Set(
+  String(process.env.BLOX_RELAY_ORIGINS || "")
+    .split(",")
+    .map((o) => {
+      try {
+        return new URL(o.trim()).origin;
+      } catch {
+        return null;
+      }
+    })
+    .filter(Boolean),
+);
 const MAX_FRAME = 1 << 20;
 const DATAGRAM_DROP_AT = 512 * 1024; // queued bytes on the WebSocket before datagrams are dropped
 const STREAM_PAUSE_AT = 4 * 1024 * 1024; // queued bytes before stream reading waits
@@ -430,7 +444,8 @@ export async function handleRelayStatus(req, res, next) {
     ]);
     statusCache = { at: Date.now(), body: { library: lib, udp, quic, libraryQuic, highPortUdp } };
   }
-  res.set("cache-control", "no-store").json(statusCache.body);
+  // Read from other sites' Settings too, when this server is their relay; it holds nothing private.
+  res.set({ "cache-control": "no-store", "access-control-allow-origin": "*" }).json(statusCache.body);
 }
 
 export function createRelay() {
@@ -440,12 +455,13 @@ export function createRelay() {
   return function handleRelayUpgrade(req, socket, head) {
     const path = (req.url || "").split("?")[0];
     if (path !== RELAY_PATH) return false;
-    // Only pages from this site may open the relay.
+    // Only pages from this site, or from those in BLOX_RELAY_ORIGINS, may open the relay.
     const origin = req.headers.origin;
     const host = req.headers.host;
     if (origin) {
       try {
-        if (new URL(origin).host !== host) {
+        const from = new URL(origin);
+        if (from.host !== host && !OTHER_ORIGINS.has(from.origin)) {
           socket.destroy();
           return true;
         }
