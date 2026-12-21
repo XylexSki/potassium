@@ -858,7 +858,7 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
   <div class="rbl-help" id="rbl-help" hidden>
     <p><b>Sign in</b> opens Roblox’s sign-in page in a new Potassium tab. Enter your username, choose “Email me a one-time code”, and you’re set: every game you open after that uses this sign-in. If you pick a game first, it asks you then.</p>
     <p>If you get a puzzle check, its audio option tends to work best. For two-step verification, pick “More options”, then “Email”. You can also paste your <code>.ROBLOSECURITY</code> cookie on the game page instead; it stays in this browser and is only sent to Roblox, but anyone who gets it can use your account, so only do this on your own device.</p>
-    <p>Games open in a new tab, because Roblox’s engine needs a page of its own. Gameplay goes through Potassium’s server first, so a network that blocks Roblox’s game servers doesn’t matter; the game page tries a direct connection only if that fails.</p>
+    <p>Games open in a new tab, because Roblox’s engine needs a page of its own. Gameplay goes through the site’s server first and tries a direct connection only if that fails. If games stop with error 279, Roblox may be ignoring this site’s server: set a relay server, such as a computer at home, in Settings › Roblox.</p>
     <p>Using an unofficial client may get a warning on your Roblox account.</p>
   </div>
   <p class="rb-status" id="rb-status" role="status"></p>
@@ -943,6 +943,15 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
       <p class="st-msg" id="st-proxy-msg" role="status">Changes apply to new Browser tabs. Reload open tabs to use them.</p>
     </div>
     <div class="st-panel" id="st-roblox" role="tabpanel" hidden>
+      <div class="st-row st-stack">
+        <div><b>Relay server <span class="st-tag">Experimental</span></b><p>Where Roblox sign-in, joining and gameplay go through. Leave it empty to use the site you’re on. Roblox’s game servers ignore some hosts (Render’s, for one), so you can use a computer at home instead: install <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js</a>, download Potassium from GitHub, run <code>npm install</code> and then <code>npm run home</code> in its folder, and paste the https address it prints here. Another Potassium site, or a domain you own, works too. Takes effect the next time you join a game.</p></div>
+        <div class="st-wisp">
+          <input type="text" id="st-rbrelay" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="https://relay.example.com" aria-label="Roblox relay server address">
+          <button type="button" class="btn ghost" id="st-rbrelay-test">Test</button>
+          <button type="button" class="btn ghost" id="st-rbrelay-save">Save</button>
+        </div>
+      </div>
+      <p class="st-msg" id="st-rbrelay-msg" role="status"></p>
       <div class="st-row st-stack">
         <div><b>Roblox memory limit</b><p>Caps how much memory the Roblox tab can use, for low-end devices. Lower limits can make bigger games crash. Takes effect the next time you join a game.</p></div>
         <div class="st-range">
@@ -2091,6 +2100,44 @@ var savedMem=+store('potassium.robloxMemory');
 mem.value=savedMem>=1000&&savedMem<2000?String(savedMem):'2000';memShow();
 mem.addEventListener('input',memShow);
 mem.addEventListener('change',function(){var v=+mem.value;store('potassium.robloxMemory',v>=2000?null:String(v));});
+/* Roblox relay server: a home relay (npm run home) or another Potassium site, kept as its https:// origin */
+var rsIn=document.getElementById('st-rbrelay'),rsMsg=document.getElementById('st-rbrelay-msg');
+rsIn.value=store('potassium.robloxRelayServer')||'';
+function rsSay(kind,t){rsMsg.className='st-msg '+kind;rsMsg.textContent=t;}
+function relayServerOf(v){
+  try{
+    var u=new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(v)?v:'https://'+v);
+    if(u.protocol==='wss:')u.protocol='https:';
+    if(u.protocol==='ws:')u.protocol='http:';
+    var local=u.protocol==='http:'&&/^(localhost|127\.0\.0\.1)$/.test(u.hostname);
+    return (u.protocol==='https:'||local)&&!u.username&&!u.password?u.origin:null;
+  }catch(e){return null;}
+}
+document.getElementById('st-rbrelay-save').addEventListener('click',function(){
+  var v=rsIn.value.trim();
+  if(!v){store('potassium.robloxRelayServer',null);rsSay('none','Games use this site’s own server.');return;}
+  var server=relayServerOf(v);
+  if(!server){rsSay('none','Enter the server’s https:// address.');return;}
+  rsIn.value=server;store('potassium.robloxRelayServer',server);rsSay('ok','Saved. Games go through '+server+' from the next join.');
+});
+/* Test: its status (can it reach Roblox's game servers?), then a WebSocket to its relay */
+document.getElementById('st-rbrelay-test').addEventListener('click',function(){
+  var server=relayServerOf(rsIn.value.trim());
+  if(!server){rsSay('none','Enter the server’s https:// address.');return;}
+  rsSay('none','Checking…');
+  fetch(server+'/blox-relay/status',{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(s){
+    if(!s)return rsSay('none','That address isn’t a Potassium relay. Check it, and update Potassium on that server.');
+    if(!s.library)return rsSay('none','The relay’s WebTransport library didn’t install there. Run npm install again on that computer.');
+    if(!s.udp||s.quic===false||s.highPortUdp===false)return rsSay('none','That server’s network blocks the UDP traffic Roblox’s game servers need.');
+    var done=false,ws;
+    function end(ok){
+      if(done)return;done=true;try{ws.close();}catch(e){}
+      rsSay(ok?'ok':'none',ok?'It works from here. Press Save to use it.':'Its status answered but its relay didn’t. Update Potassium on that server.');
+    }
+    try{ws=new WebSocket(server.replace(/^http/,'ws')+'/blox-relay');}catch(e){return end(false);}
+    ws.onopen=function(){end(true);};ws.onerror=function(){end(false);};setTimeout(function(){end(false);},8000);
+  }).catch(function(){rsSay('none','Couldn’t reach that server from this network. Check the address and that it’s running. If it is, this network may block that address: a domain you own, or another tunnel (TUNNEL=localhost.run or TUNNEL=pinggy), may get through.');});
+});
 inp.value=store('potassium.wisp')||'';
 inp.placeholder=window.__defaultWisp();
 function say(kind,t){msg.className='st-msg '+kind;msg.textContent=t;}
@@ -2141,6 +2188,7 @@ function open(search){
   try{
     var mem=localStorage.getItem('potassium.robloxMemory');
     if(mem)q.set('mem',mem);
+    q.set('relayServer',localStorage.getItem('potassium.robloxRelayServer')||'');
   }catch(e){}
   newTab('/blox/?'+q);
 }

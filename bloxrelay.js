@@ -49,7 +49,7 @@ let library = null;
 // Hosts whose certificate the library just rejected. Every handshake failure reads
 // "Opening handshake failed.", so this and the timing let whyNot() say which it was.
 const badCert = new Set();
-async function loadLibrary() {
+export async function loadLibrary() {
   if (!library) {
     library = import("@fails-components/webtransport").then(async (mod) => {
       await mod.quicheLoaded;
@@ -480,7 +480,8 @@ export async function handleRelayStatus(req, res, next) {
     ]);
     statusCache = { at: Date.now(), body: { library: lib, udp, quic, libraryQuic, highPortUdp, egress } };
   }
-  res.set("cache-control", "no-store").json(statusCache.body);
+  // Read from other Potassium sites' Settings too; it holds nothing private.
+  res.set({ "cache-control": "no-store", "access-control-allow-origin": "*" }).json(statusCache.body);
 }
 
 export function createRelay() {
@@ -490,20 +491,8 @@ export function createRelay() {
   return function handleRelayUpgrade(req, socket, head) {
     const path = (req.url || "").split("?")[0];
     if (path !== RELAY_PATH) return false;
-    // Only pages from this site may open the relay.
-    const origin = req.headers.origin;
-    const host = req.headers.host;
-    if (origin) {
-      try {
-        if (new URL(origin).host !== host) {
-          socket.destroy();
-          return true;
-        }
-      } catch {
-        socket.destroy();
-        return true;
-      }
-    }
+    // Any site may open it (Settings > Roblox > Relay server on another Potassium): it only
+    // reaches Roblox's game servers (allowed()), so it's no open proxy.
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
     return true;
   };

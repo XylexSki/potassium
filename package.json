@@ -6,12 +6,14 @@
   "description": "Potassium: static site + Scramjet proxy server",
   "scripts": {
     "start": "node server.js",
+    "home": "node home-relay.mjs",
     "fetch:webblox": "node scripts/fetch-webblox.mjs",
     "build": "npm install && node scripts/fetch-webblox.mjs"
   },
   "dependencies": {
     "@mercuryworkshop/epoxy-transport": "3.0.1",
     "@mercuryworkshop/proxy-bootstrap": "0.0.5",
+    "@mercuryworkshop/wisp-js": "0.4.1",
     "express": "^4.19.2",
     "ws": "^8.18.0"
   },

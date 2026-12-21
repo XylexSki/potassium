@@ -14,11 +14,14 @@
 // roblox.com's Play button opens this page (integrations/scramjet/plugin.ts).
 
 const ROOT = new URL("./", import.meta.url);
-// Potassium: the Roblox tab passes its Roblox setting in the link (?mem=), since this
-// tab's storage can differ from the page that opened it. Kept for the joins that follow.
+// Potassium: the Roblox tab passes its Roblox settings in the link (?mem= and ?relayServer=), since
+// this tab's storage can differ from the page that opened it. Kept for the joins that follow.
 (function takeSettings() {
   const url = new URL(location.href);
-  for (const [param, key] of [["mem", "potassium.robloxMemory"]]) {
+  for (const [param, key] of [
+    ["mem", "potassium.robloxMemory"],
+    ["relayServer", "potassium.robloxRelayServer"],
+  ]) {
     const value = url.searchParams.get(param);
     if (value === null) continue;
     try {
@@ -29,10 +32,26 @@ const ROOT = new URL("./", import.meta.url);
   }
   history.replaceState(history.state, "", url);
 })();
-// Potassium: game-server traffic goes through this site's /blox-relay first and
-// straight to Roblox when that doesn't connect: engine-auto/ is the engine with
-// webblox/relay.js in front of WebClient.js.
-const ENGINE_BASE = new URL("engine-auto", ROOT).href;
+// Potassium: Settings > Roblox > Relay server, another server with /wisp/ and /blox-relay
+// (home-relay.mjs on a computer at home, or another Potassium site), as its https:// origin
+// (http:// only on this computer). Roblox requests and gameplay then both go through it, so
+// Roblox sees that server's connection. Unset, this site's own server does both.
+const RELAY_SERVER = (() => {
+  try {
+    const url = new URL(localStorage.getItem("potassium.robloxRelayServer"));
+    const local = url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname);
+    return url.protocol === "https:" || local ? url.origin : null;
+  } catch {
+    return null;
+  }
+})();
+const RELAY_WS = RELAY_SERVER && RELAY_SERVER.replace(/^http/, "ws");
+// Game-server traffic goes through the relay first (the relay server's, else this site's
+// /blox-relay) and straight to Roblox when that doesn't connect: engine-auto/ is the engine
+// with webblox/relay.js in front of WebClient.js. The engine's worker threads can't read
+// this page's storage, so the relay server goes in the path.
+const base64url = (text) => btoa(String.fromCharCode(...new TextEncoder().encode(text))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const ENGINE_BASE = new URL(`engine-auto${RELAY_SERVER ? `~${base64url(`${RELAY_WS}/blox-relay`)}` : ""}`, ROOT).href;
 const JAR_KEY = "blox.cookies";
 const MANUAL_KEY = "blox.manual";
 // ?placeId=…&gameInstanceId=…: join that server of the place (roblox.com's
@@ -109,13 +128,13 @@ function note(text) {
   p.textContent = text;
   document.getElementById("loading-error-leave").before(p);
 }
-new BroadcastChannel("potassium-relay").onmessage = (event) => note(`Potassium's relay: ${event.data}`);
+new BroadcastChannel("potassium-relay").onmessage = (event) => note(`${RELAY_SERVER ? `Relay server (${new URL(RELAY_SERVER).host})` : "Potassium's relay"}: ${event.data}`);
 
 // ---- Wisp transport ---------------------------------------------------------
 
-// Potassium: always this server's own /wisp/. Roblox may only let a game connection in
-// from the address that asked to join, and the gameplay relay runs on this server too.
-const WISP = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/wisp/`;
+// Potassium: the Wisp server beside the gameplay relay (the relay server's, else this site's),
+// since Roblox may only let a game connection in from the address that asked to join.
+const WISP = RELAY_SERVER ? `${RELAY_WS}/wisp/` : `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/wisp/`;
 // Epoxy waits forever on a Wisp server that never answers; give up instead.
 const REQUEST_TIMEOUT_MS = 30_000;
 
@@ -554,7 +573,7 @@ function placeFromInput(text) {
 async function robloxJson(url) {
   const result = await upstream({ url, method: "GET", headers: [["accept", "application/json"]], body: null });
   // Roblox limits requests per IP, and the IP it sees is the Wisp server's.
-  if (result.status === 429) throw new Error("Roblox is limiting requests from Potassium's server just now. Try again in a minute.");
+  if (result.status === 429) throw new Error(`Roblox is limiting requests from ${RELAY_SERVER ? "your relay server" : "Potassium's server"} just now. Try again in a minute.`);
   if (result.status !== 200) throw new Error(`Roblox answered HTTP ${result.status}`);
   return JSON.parse(new TextDecoder().decode(result.body));
 }
@@ -887,7 +906,7 @@ async function boot() {
   // The engine only joins experiences: without a place it logs "no startup
   // place id" and exits, so pick one here first.
   if (!placeId || !/^[1-9]\d{0,18}$/.test(placeId)) return showLauncher();
-  note("Gameplay route: through Potassium's relay, then straight to Roblox if the relay doesn't connect.");
+  note(`Gameplay route: through ${RELAY_SERVER ? `your relay server (${new URL(RELAY_SERVER).host})` : "Potassium's relay"}, then straight to Roblox if the relay doesn't connect.`);
   say("Checking your Roblox session…");
   await ensureSession();
   say("Starting…");
