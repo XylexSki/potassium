@@ -254,24 +254,30 @@
       ["datagrams", "incomingUnidirectionalStreams", "incomingBidirectionalStreams", "reliability", "congestionControl"].forEach(function (k) { self[k] = t[k]; });
       t.closed.then(closedRes, closedRej);
     }
-    function fallBack() {
+    var started = Date.now();
+    // Silence points at a network that drops game traffic; a quick refusal means the traffic got
+    // through and the game server (or something on the way) turned it down.
+    function fallBack(error) {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       try { direct.close(); } catch (e) {}
-      tell("Roblox's game server didn't connect directly, so gameplay goes through Potassium's relay.");
+      var after = " (after " + ((Date.now() - started) / 1000).toFixed(1) + " s)";
+      tell(error
+        ? "This device's direct connection to Roblox's game server was turned down" + after + ": " + String((error && error.message) || error).replace(/\.$/, "") + ". Gameplay goes through Potassium's relay instead."
+        : "Roblox's game server didn't answer this device" + after + ", so gameplay goes through Potassium's relay.");
       var relay = new RelayWebTransport(url, options);
       use(relay);
       relay.ready.then(readyRes, readyRej);
     }
-    timer = setTimeout(fallBack, FALLBACK_MS);
+    timer = setTimeout(function () { fallBack(null); }, FALLBACK_MS);
     direct.ready.then(function () {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       use(direct);
       readyRes();
-    }, fallBack);
+    }, function (error) { fallBack(error || "no reason given"); });
     this.createUnidirectionalStream = function () {
       return self.ready.then(function () { return current.createUnidirectionalStream(); });
     };

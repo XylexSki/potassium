@@ -2075,6 +2075,7 @@ function relayCheck(){
     else if(!s.library){relayMsg.className='st-msg none';relayMsg.textContent='The relay’s WebTransport library didn’t install on this server, so gameplay can’t be relayed here.';}
     else if(!s.udp){relayMsg.className='st-msg none';relayMsg.textContent='This server can’t send UDP traffic, which the connection to Roblox’s game servers needs. Gameplay probably won’t connect on this host.';}
     else if(s.quic===false){relayMsg.className='st-msg none';relayMsg.textContent='This server’s host blocks QUIC traffic (UDP port 443), which the connection to Roblox’s game servers needs. Gameplay won’t connect through this host.';}
+    else if(s.highPortUdp===false){relayMsg.className='st-msg none';relayMsg.textContent='This server’s host blocks UDP to high ports, where Roblox’s game servers listen. Gameplay won’t connect through this host.';}
     else{relayMsg.className='st-msg ok';relayMsg.textContent='The server is ready to relay gameplay.';}
   }).catch(function(){relayMsg.className='st-msg none';relayMsg.textContent='Couldn’t reach Potassium’s server.';});
 }

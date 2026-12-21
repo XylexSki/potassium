@@ -18,7 +18,7 @@
 //          1 datagram  2 open send stream  3 stream data  4 stream end
 //          5 stream reset (payload: error code u32)  6 incoming stream opened
 //          7 stop reading an incoming stream
-import { randomFillSync } from "node:crypto";
+import { randomBytes, randomFillSync } from "node:crypto";
 import { createSocket } from "node:dgram";
 import { setDefaultResultOrder } from "node:dns";
 import { lookup } from "node:dns/promises";
@@ -95,11 +95,12 @@ function whyNot(host, ms, error) {
 // After a silent handshake: does the game server's address answer a bare QUIC probe,
 // and does QUIC reach anything at all from here? Tells a blocked host from a refused ticket.
 async function probeReport(address, port) {
-  const [game, any] = await Promise.all([
+  const [game, any, high] = await Promise.all([
     udpAnswers(quicProbe(), port, address),
     quicGetsOut(),
+    highPortGetsOut(),
   ]);
-  return ` QUIC test: the game server's address (${address}:${port}) ${game ? "answered" : "didn't answer"}; ${QUIC_SITES.join(" or ")} ${any ? "answered" : "didn't answer"}.`;
+  return ` QUIC test: the game server's address (${address}:${port}) ${game ? "answered" : "didn't answer"}; ${QUIC_SITES.join(" or ")} ${any ? "answered" : "didn't answer"}; UDP to a high port (${HIGH_PORT.host}:${HIGH_PORT.port}) ${high ? "answered" : "didn't answer"}.`;
 }
 
 function frame(type, id, payload) {
@@ -367,6 +368,15 @@ async function quicGetsOut() {
   return (await Promise.all(tries)).some(Boolean);
 }
 
+// Roblox's game servers listen on high UDP ports (49152 and up), which a host can block
+// while DNS (53) and QUIC (443) still get out. Any STUN server answers a binding request
+// (RFC 5389), and Google's listens on 19302.
+const HIGH_PORT = { host: "stun.l.google.com", port: 19302 };
+function highPortGetsOut() {
+  const request = Buffer.concat([Buffer.from([0, 1, 0, 0, 0x21, 0x12, 0xa4, 0x42]), randomBytes(12)]);
+  return lookup(HIGH_PORT.host, { family: 4 }).then(({ address }) => udpAnswers(request, HIGH_PORT.port, address), () => false);
+}
+
 // The same question asked through the WebTransport library: cloudflare.com speaks HTTP/3 but not
 // WebTransport, so the session fails either way, but well before the 8 s handshake timeout
 // when the library's QUIC packets get answers.
@@ -411,13 +421,14 @@ let statusCache = null;
 export async function handleRelayStatus(req, res, next) {
   if (req.path !== `${RELAY_PATH}/status`) return next();
   if (!statusCache || Date.now() - statusCache.at > 60000) {
-    const [lib, udp, quic, libraryQuic] = await Promise.all([
+    const [lib, udp, quic, libraryQuic, highPortUdp] = await Promise.all([
       loadLibrary().then(() => true, () => false),
       udpAnswers(DNS_QUERY, 53, "1.1.1.1"),
       quicGetsOut(),
       libraryGetsAnswers(),
+      highPortGetsOut(),
     ]);
-    statusCache = { at: Date.now(), body: { library: lib, udp, quic, libraryQuic } };
+    statusCache = { at: Date.now(), body: { library: lib, udp, quic, libraryQuic, highPortUdp } };
   }
   res.set("cache-control", "no-store").json(statusCache.body);
 }
