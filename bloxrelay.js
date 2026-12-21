@@ -45,22 +45,32 @@ setDefaultResultOrder("ipv4first");
 
 let library = null;
 export function loadLibrary() {
-  library ??= import("quico");
+  library ??= import("quico").then(({ WebTransport }) => {
+    // Keeps the answer's headers, which the library drops when a session is refused.
+    class GameConnection extends WebTransport {
+      _setupH3Handlers() {
+        super._setupH3Handlers();
+        this._h3.on("http_headers", (stream, headers) => (this.answer ??= headers));
+      }
+    }
+    return { GameConnection };
+  });
   library.catch(() => {
     library = null;
   });
   return library;
 }
 
-// How far a failed connection got and what the game server said. quico keeps both to itself (_quic
-// is set once the QUIC handshake is done), so package.json pins its version.
+// How far a failed connection got and what the game server said. quico keeps these to itself (_quic
+// is set once the QUIC handshake is done, _h3 right after), so package.json pins its version.
 function whyNot(game, ms, error) {
   // Milliseconds tell an answer from Roblox (a round trip) from a failure on this computer.
   const after = ms < 1000 ? `(after ${ms} ms)` : `(after ${(ms / 1000).toFixed(1)} s)`;
   if (!error) return game._quic ? `The game server accepted the QUIC connection, but didn't answer the request for a game session ${after}.` : `The game server didn't answer this server ${after}.`;
   const close = game?._quic?.context?.peer_close;
   const said = close ? ` (it closed the connection with code ${close.error}${close.reason ? `, ${String(close.reason).slice(0, 200)}` : ""})` : "";
-  return `Connecting to the game server failed: ${error.message || "no reason given"}${said} ${after}.`;
+  const headers = Object.entries(game?.answer ?? {}).filter(([name]) => name[0] !== ":").map(([name, value]) => `${name}: ${value}`).join("; ").slice(0, 300);
+  return `Connecting to the game server failed: ${error.message || "no reason given"}${headers && ` [${headers}]`}${said} ${after}.`;
 }
 
 // ---- One player's connection --------------------------------------------------------
@@ -87,7 +97,7 @@ function errorCode(code) {
 
 let active = 0;
 
-function relaySession(ws, { headers: { origin } }) {
+function relaySession(ws) {
   let game = null; // the WebTransport connection to Roblox
   let state = "new"; // new, asked (for a game server), open, done
   let counted = false;
@@ -161,11 +171,12 @@ function relaySession(ws, { headers: { origin } }) {
     let answered = false;
     let error;
     try {
-      game = new mod.WebTransport(url.href, {
+      game = new mod.GameConnection(url.href, {
         ...(serverCertificateHashes.length ? { serverCertificateHashes } : {}),
         requireUnreliable: true,
-        // As the browser would send them: the page's origin, and the WebTransport draft in use.
-        origin,
+        // What Roblox's web client sends, as the join did (webblox/backend.js). With this
+        // site's own origin a game server answered HTTP 403.
+        origin: "https://play.roblox.com",
         headers: { "sec-webtransport-http3-draft02": "1" },
       });
       game.closed.catch(() => {});
@@ -268,7 +279,7 @@ export function createRelay() {
 async function libraryGetsAnswers() {
   try {
     const mod = await loadLibrary();
-    const session = new mod.WebTransport(`https://${QUIC_SITES[0]}/`);
+    const session = new mod.GameConnection(`https://${QUIC_SITES[0]}/`);
     session.closed.catch(() => {});
     await Promise.race([session.ready.catch(() => {}), sleep(SILENT_MS, null, { ref: false })]);
     session.close();

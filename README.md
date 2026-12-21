@@ -13,7 +13,7 @@ https://potassium-86vb.onrender.com
 
 `node --test *.test.mjs` runs the tests (the relay test needs `openssl`).
 
-The relay opens the game connection with [quico](https://github.com/colocohen/quico), which sends Roblox what a browser would: the game server's own name and the page's origin. The library before it always named the server `localhost` and sent no origin, and Roblox accepted its connections but refused the game session. `package.json` pins quico's version, because `bloxrelay.js` reads two of its private fields to say why a connection failed.
+The relay opens the game connection with [quico](https://github.com/colocohen/quico), which sends what a browser would: the game server's own name and an origin. The origin is that of Roblox's own web client, `https://play.roblox.com`, as in the join request: with this site's origin a game server answered HTTP 403. So the direct connection, where the browser sends this site's origin, can be refused where the relay isn't. `package.json` pins quico's version, because `bloxrelay.js` uses some of its private fields to say why a connection failed.
 
 ## Roblox relay server
 

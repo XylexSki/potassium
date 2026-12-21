@@ -32,15 +32,15 @@ try {
 const skip = !cert && "openssl isn't installed";
 
 test("gameplay through the relay", { skip }, async (t) => {
-  // The game server: takes only what a browser on the site would send, echoes datagrams, answers
+  // The game server: takes only what Roblox's web client would send, echoes datagrams, answers
   // each stream with its bytes on a new one.
   const path = "/wt?X-Rbx-Capabilities=1";
   const sessions = [];
   const game = quico.createServer({ cert, key }, (req, res) => {
     if (req.url === "/silent") return;
     if (req.url === "/closes") return latest.destroy();
-    const asBrowser = req.headers[":authority"] === new URL(url).host && req.headers.origin === origin;
-    if (req.url !== path || !asBrowser) return res.writeHead(asBrowser ? 404 : 403).end();
+    const asClient = req.headers[":authority"] === new URL(url).host && req.headers.origin === "https://play.roblox.com";
+    if (req.url !== path || !asClient) return res.writeHead(asClient ? 404 : 403, { "x-reason": "test" }).end();
     res.writeHead(200);
     req.on("datagram", (datagram) => res.sendDatagram(datagram));
     req.on("unidirectionalStream", (stream) => stream.pipe(res.createUnidirectionalStream({ waitUntilAvailable: true })));
@@ -69,13 +69,7 @@ test("gameplay through the relay", { skip }, async (t) => {
       this.ready = Promise.reject(new Error("Opening handshake failed."));
     }
   }
-  // A browser sends its page's origin with every WebSocket.
-  class BrowserSocket extends WebSocket {
-    constructor(address) {
-      super(address, { origin });
-    }
-  }
-  Object.assign(globalThis, { WebSocket: BrowserSocket, origin, WebTransport: Native });
+  Object.assign(globalThis, { WebSocket, origin, WebTransport: Native });
   const notes = [];
   const channel = new BroadcastChannel("potassium-relay");
   channel.onmessage = ({ data }) => notes.push(data);
@@ -139,7 +133,7 @@ test("gameplay through the relay", { skip }, async (t) => {
   });
 
   for (const [name, where, note] of [
-    ["turns the session down", "/elsewhere", /^Connecting to the game server failed: .+ HTTP 404 \(after \d+ ms\)\.$/],
+    ["turns the session down", "/elsewhere", /^Connecting to the game server failed: .+ HTTP 404 \[.*x-reason: test.*\] \(after \d+ ms\)\.$/],
     ["closes the connection", "/closes", /^Connecting to the game server failed: .+ \(it closed the connection with code \d+.*\) \(after \d+ ms\)\.$/],
     ["never answers the request", "/silent", /^The game server accepted the QUIC connection, but didn't answer the request for a game session \(after 8\.\d s\)\.$/],
   ]) {
