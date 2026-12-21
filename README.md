@@ -13,6 +13,8 @@ https://potassium-86vb.onrender.com
 
 `node --test *.test.mjs` runs the tests (the relay test needs `openssl`).
 
+The relay opens the game connection with [quico](https://github.com/colocohen/quico), which sends Roblox what a browser would: the game server's own name and the page's origin. The library before it always named the server `localhost` and sent no origin, and Roblox accepted its connections but refused the game session. `package.json` pins quico's version, because `bloxrelay.js` reads two of its private fields to say why a connection failed.
+
 ## Roblox relay server
 
 Roblox sign-in, joining and gameplay go through the server of the site you're on. Roblox's game servers don't answer some hosts: on Render, every game tried so far stopped with error 279, from three Roblox data centres and joined both ways. So Settings > Roblox > Relay server can send all three through another server instead. Leave it empty to use the site's own server, which is what you want once Potassium runs somewhere Roblox answers (a domain you own pointing at a computer at home, say).

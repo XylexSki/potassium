@@ -35,7 +35,7 @@ const MAX_SESSIONS = Number(process.env.BLOX_RELAY_MAX_SESSIONS) || 40;
 const MAX_FRAME = 1 << 20;
 const DATAGRAM_DROP_AT = 512 * 1024; // queued bytes to the browser before datagrams are dropped
 const PAUSE_AT = 4 * 1024 * 1024; // queued bytes either way before the other side waits
-const SILENT_MS = 7500; // the library gives up on a handshake after 8 s without an answer
+const SILENT_MS = 8000; // how long a game server gets to answer
 
 // The library looks game servers up with a plain lookup, which can hand it an IPv6 address when
 // the name has one; hosts like Render send no IPv6, so the handshake would go nowhere.
@@ -45,33 +45,22 @@ setDefaultResultOrder("ipv4first");
 
 let library = null;
 export function loadLibrary() {
-  library ??= import("@fails-components/webtransport").then(async (mod) => {
-    await mod.quicheLoaded;
-    // Keeps hold of the library's own client, whose quicconnected promise tells whyNot() how far a
-    // failed connection got: every failure reads "Opening handshake failed.".
-    class GameConnection extends mod.WebTransport {
-      startUpConnection(parts) {
-        this.client = parts.client;
-        super.startUpConnection(parts);
-      }
-    }
-    return { GameConnection };
-  });
+  library ??= import("quico");
   library.catch(() => {
     library = null;
   });
   return library;
 }
 
-async function whyNot(game, ms, error) {
+// How far a failed connection got and what the game server said. quico keeps both to itself (_quic
+// is set once the QUIC handshake is done), so package.json pins its version.
+function whyNot(game, ms, error) {
   // Milliseconds tell an answer from Roblox (a round trip) from a failure on this computer.
   const after = ms < 1000 ? `(after ${ms} ms)` : `(after ${(ms / 1000).toFixed(1)} s)`;
-  if (ms >= SILENT_MS) return `The game server didn't answer this server ${after}.`;
-  const connected = await game?.client?.quicconnected?.then(() => true, () => false);
-  return (
-    `The game server turned the connection down: ${error?.message || "no reason given"} ${after} ` +
-    (connected ? "It accepted the QUIC connection, but not the game session." : "It refused the QUIC connection, or its certificate didn't match.")
-  );
+  if (!error) return game._quic ? `The game server accepted the QUIC connection, but didn't answer the request for a game session ${after}.` : `The game server didn't answer this server ${after}.`;
+  const close = game?._quic?.context?.peer_close;
+  const said = close ? ` (it closed the connection with code ${close.error}${close.reason ? `, ${String(close.reason).slice(0, 200)}` : ""})` : "";
+  return `Connecting to the game server failed: ${error.message || "no reason given"}${said} ${after}.`;
 }
 
 // ---- One player's connection --------------------------------------------------------
@@ -98,10 +87,9 @@ function errorCode(code) {
 
 let active = 0;
 
-function relaySession(ws) {
+function relaySession(ws, { headers: { origin } }) {
   let game = null; // the WebTransport connection to Roblox
-  let datagrams = null; // its datagram writer
-  let state = "new"; // new, open (asked for a game server), done
+  let state = "new"; // new, asked (for a game server), open, done
   let counted = false;
   let queued = 0; // bytes from the browser that Roblox hasn't taken yet
   const outgoing = new Map(); // browser's stream id -> promise of its writer, after its last write
@@ -127,11 +115,6 @@ function relaySession(ws) {
   }
   const fail = (text) => finish({ t: "error", message: String(text).slice(0, 1000) });
   const closed = (code, reason) => finish({ t: "closed", code: code >>> 0, reason: String(reason ?? "").slice(0, 200) }, { code, reason });
-
-  async function pumpDatagrams() {
-    // Datagrams are allowed to get lost; drop them rather than build a backlog.
-    for await (const datagram of game.datagrams.readable) if (ws.bufferedAmount < DATAGRAM_DROP_AT) send(frame(T.DATAGRAM, 0, datagram));
-  }
 
   async function pumpStream(id, stream) {
     const reader = stream.getReader();
@@ -162,8 +145,6 @@ function relaySession(ws) {
   async function open({ url: raw, hashes }) {
     const url = gameServer(raw);
     if (!url) return fail("That address isn't a Roblox game server.");
-    // The library's own lookup failure throws where nothing catches it (its socket has no jsobj
-    // yet), which takes the whole server down, so a name that won't resolve stops here.
     const found = await lookup(url.hostname, { family: 4 }).catch(() => null);
     if (!found) return fail("The game server's address doesn't resolve on this server.");
     if (state === "done") return;
@@ -177,25 +158,34 @@ function relaySession(ws) {
       .filter((h) => typeof h === "string" && h.length <= 128)
       .map((h) => ({ algorithm: "sha-256", value: Buffer.from(h, "base64") }));
     const started = Date.now();
+    let answered = false;
+    let error;
     try {
-      game = new mod.GameConnection(url.href, { ...(serverCertificateHashes.length ? { serverCertificateHashes } : {}), requireUnreliable: true });
+      game = new mod.WebTransport(url.href, {
+        ...(serverCertificateHashes.length ? { serverCertificateHashes } : {}),
+        requireUnreliable: true,
+        // As the browser would send them: the page's origin, and the WebTransport draft in use.
+        origin,
+        headers: { "sec-webtransport-http3-draft02": "1" },
+      });
       game.closed.catch(() => {});
-      await game.ready;
-    } catch (error) {
-      if (state === "done") return;
-      const ms = Date.now() - started;
-      let why = await whyNot(game, ms, error);
-      if (ms >= SILENT_MS) why += await silenceReport(found.address, Number(url.port) || 443);
+      // Datagrams are allowed to get lost; drop them rather than build a backlog.
+      game.on("datagram", (datagram) => ws.bufferedAmount < DATAGRAM_DROP_AT && send(frame(T.DATAGRAM, 0, datagram)));
+      answered = await Promise.race([game.ready.then(() => true), sleep(SILENT_MS, false, { ref: false })]);
+    } catch (e) {
+      error = e;
+    }
+    if (state === "done") return;
+    if (!answered) {
+      let why = whyNot(game, Date.now() - started, error);
+      if (!error && !game._quic) why += await silenceReport(found.address, Number(url.port) || 443);
       console.warn("[blox-relay]", url.hostname, found.address, why);
       return fail(why);
     }
     // Watched only once ready, so a failed handshake reports whyNot() and not the library's message.
-    game.closed.then((info) => closed(info?.closeCode, info?.reason), (error) => fail(error?.message || "connection lost"));
-    if (state === "done") return game.close();
-    datagrams = game.datagrams.writable.getWriter();
-    const size = game.datagrams.maxDatagramSize;
-    send(JSON.stringify({ t: "ready", maxDatagramSize: typeof size === "number" ? size : 1200 }));
-    pumpDatagrams().catch(() => {});
+    game.closed.then((info) => closed(info?.closeCode, info?.reason), (e) => fail(e?.message || "connection lost"));
+    state = "open";
+    send(JSON.stringify({ t: "ready", maxDatagramSize: game.maxDatagramSize() }));
     pumpStreams().catch(() => {});
   }
 
@@ -220,15 +210,15 @@ function relaySession(ws) {
   }
 
   function onFrame(data) {
-    if (!datagrams || state === "done" || data.length < 5) return;
+    if (state !== "open" || data.length < 5) return;
     const type = data[0];
     const id = data.readUInt32BE(1);
     const payload = new Uint8Array(data.subarray(5)); // the library keeps it, and ws reuses its buffers
-    if (type === T.DATAGRAM) datagrams.write(payload).catch(() => {});
+    if (type === T.DATAGRAM) game.sendDatagram(payload);
     else if (type === T.STOP) incoming.get(id)?.cancel().catch(() => {});
     else if (type === T.OPEN) {
       if (id % 2 || outgoing.has(id)) return;
-      outgoing.set(id, game.createUnidirectionalStream().then((stream) => stream.getWriter()));
+      outgoing.set(id, game.createUnidirectionalStream({ waitUntilAvailable: true }).then((stream) => stream.getWriter()));
       write(id, 0, () => {});
     } else if (outgoing.has(id)) {
       if (type === T.DATA) write(id, payload.length, (writer) => writer.write(payload));
@@ -247,7 +237,7 @@ function relaySession(ws) {
       return;
     }
     if (message?.t === "open" && state === "new") {
-      state = "open";
+      state = "asked";
       open(message).catch((error) => fail(error?.message || error));
     } else if (message?.t === "close") closed(message.code, message.reason);
   });
@@ -274,18 +264,15 @@ export function createRelay() {
 // ---- GET /blox-relay/status: can this server run the relay? ---------------------------
 
 // QUIC through the library itself: cloudflare.com speaks HTTP/3 but not WebTransport, so the
-// session fails either way, but well before the handshake times out when packets get answers.
+// session fails either way, but only after the QUIC handshake when packets get answers.
 async function libraryGetsAnswers() {
-  const started = Date.now();
   try {
     const mod = await loadLibrary();
-    await lookup(QUIC_SITES[0]);
-    const session = new mod.GameConnection(`https://${QUIC_SITES[0]}/`, { requireUnreliable: true });
+    const session = new mod.WebTransport(`https://${QUIC_SITES[0]}/`);
     session.closed.catch(() => {});
-    return await session.ready.then(
-      () => (session.close(), true),
-      () => Date.now() - started < SILENT_MS,
-    );
+    await Promise.race([session.ready.catch(() => {}), sleep(SILENT_MS, null, { ref: false })]);
+    session.close();
+    return Boolean(session._quic);
   } catch {
     return false;
   }

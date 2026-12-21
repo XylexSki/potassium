@@ -4,47 +4,52 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import dns from "node:dns/promises";
+import dns from "node:dns";
 import { execFileSync } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import quico from "quico";
 import { WebSocket } from "ws";
 
 const GAME = "00112233445566778899aabbccddeeff-0a25024a-0402.7f000001.qdmux.roblox.com";
-const realLookup = dns.lookup;
-dns.lookup = (name, options) => (name === GAME ? Promise.resolve({ address: "127.0.0.1", family: 4 }) : realLookup(name, options));
+// Both lookups: the relay's own, and the library's.
+const realLookup = dns.promises.lookup;
+const realCallbackLookup = dns.lookup;
+dns.promises.lookup = (name, options) => (name === GAME ? Promise.resolve({ address: "127.0.0.1", family: 4 }) : realLookup(name, options));
+dns.lookup = (name, ...rest) => (name === GAME ? rest.at(-1)(null, "127.0.0.1", 4) : realCallbackLookup(name, ...rest));
 syncBuiltinESMExports();
 
 const { createRelay } = await import("./bloxrelay.js");
-const mod = await import("@fails-components/webtransport").then((m) => m.quicheLoaded.then(() => m)).catch(() => null);
 let cert, key;
 try {
   const dir = mkdtempSync(join(tmpdir(), "blox-cert-"));
   execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "10", "-subj", "/CN=game", "-keyout", join(dir, "key.pem"), "-out", join(dir, "cert.pem")], { stdio: "ignore" });
   [cert, key] = ["cert.pem", "key.pem"].map((name) => readFileSync(join(dir, name), "utf8"));
 } catch {}
-const skip = !mod ? "the WebTransport library isn't installed" : !cert ? "openssl isn't installed" : false;
+const skip = !cert && "openssl isn't installed";
 
 test("gameplay through the relay", { skip }, async (t) => {
-  // The game server: echoes datagrams, answers each stream with its bytes on a new one.
-  const game = new mod.Http3Server({ port: 0, host: "127.0.0.1", secret: "test", cert, privKey: key });
+  // The game server: takes only what a browser on the site would send, echoes datagrams, answers
+  // each stream with its bytes on a new one.
   const path = "/wt?X-Rbx-Capabilities=1";
-  const sessions = game.sessionStream(path).getReader();
-  game.startServer();
-  await game.ready;
-  t.after(() => game.stopServer());
-  const joined = async () => {
-    const session = (await sessions.read()).value;
-    await session.ready;
-    session.datagrams.readable.pipeTo(session.datagrams.writable).catch(() => {});
-    (async () => {
-      for await (const stream of session.incomingUnidirectionalStreams) stream.pipeTo(await session.createUnidirectionalStream()).catch(() => {});
-    })().catch(() => {});
-    return session;
-  };
+  const sessions = [];
+  const game = quico.createServer({ cert, key }, (req, res) => {
+    if (req.url === "/silent") return;
+    if (req.url === "/closes") return latest.destroy();
+    const asBrowser = req.headers[":authority"] === new URL(url).host && req.headers.origin === origin;
+    if (req.url !== path || !asBrowser) return res.writeHead(asBrowser ? 404 : 403).end();
+    res.writeHead(200);
+    req.on("datagram", (datagram) => res.sendDatagram(datagram));
+    req.on("unidirectionalStream", (stream) => stream.pipe(res.createUnidirectionalStream({ waitUntilAvailable: true })));
+    sessions.push({ res, closed: new Promise((resolve) => req.on("close", () => resolve(req.closeInfo))) });
+  });
+  let latest = null;
+  game.on("connection", (connection) => (latest = connection));
+  await new Promise((resolve) => game.listen(0, "127.0.0.1", resolve));
+  t.after(() => game.close());
   const url = `https://${GAME}:${game.address().port}${path}`;
   const hash = createHash("sha256").update(new X509Certificate(cert).raw).digest();
   const pinned = { serverCertificateHashes: [{ algorithm: "sha-256", value: hash }] };
@@ -64,7 +69,13 @@ test("gameplay through the relay", { skip }, async (t) => {
       this.ready = Promise.reject(new Error("Opening handshake failed."));
     }
   }
-  Object.assign(globalThis, { WebSocket, origin, WebTransport: Native });
+  // A browser sends its page's origin with every WebSocket.
+  class BrowserSocket extends WebSocket {
+    constructor(address) {
+      super(address, { origin });
+    }
+  }
+  Object.assign(globalThis, { WebSocket: BrowserSocket, origin, WebTransport: Native });
   const notes = [];
   const channel = new BroadcastChannel("potassium-relay");
   channel.onmessage = ({ data }) => notes.push(data);
@@ -75,8 +86,8 @@ test("gameplay through the relay", { skip }, async (t) => {
 
   await t.test("datagrams and streams go both ways", async () => {
     const connection = new WebTransport(url, pinned);
-    const session = await joined();
     await connection.ready;
+    const session = sessions.at(-1);
     assert.ok(connection.datagrams.maxDatagramSize > 0);
 
     const writer = connection.datagrams.createWritable().getWriter();
@@ -104,9 +115,9 @@ test("gameplay through the relay", { skip }, async (t) => {
 
   await t.test("the game server closing reaches the engine", async () => {
     const connection = new WebTransport(url, pinned);
-    const session = await joined();
     await connection.ready;
-    session.close({ closeCode: 288, reason: "server shut down" });
+    const session = sessions.at(-1);
+    session.res.closeSession(288, "server shut down");
     const { closeCode, reason } = await connection.closed;
     assert.deepEqual([closeCode, reason], [288, "server shut down"]);
     await notesArrive();
@@ -122,19 +133,25 @@ test("gameplay through the relay", { skip }, async (t) => {
     assert.deepEqual(natives, [url]);
     await notesArrive();
     assert.equal(notes[0], "connecting to Roblox's game server…");
-    assert.match(notes[1], /^The game server turned the connection down: .+ \(after \d+ ms\) It refused the QUIC connection, or its certificate didn't match\.$/);
+    assert.match(notes[1], /^Connecting to the game server failed: .+ the certificate matches none of them.* \(after \d+ ms\)\.$/);
     assert.equal(notes[2], "couldn't connect, so this device tries Roblox's game server directly.");
     assert.match(notes[3], /^this device's direct try didn't connect either \(after 0\.0 s\): Opening handshake failed\.$/);
   });
 
-  await t.test("so does one that turns the session down", async () => {
-    notes.length = natives.length = 0;
-    const connection = new WebTransport(url.replace("/wt", "/elsewhere"), pinned);
-    await assert.rejects(connection.ready);
-    assert.equal(natives.length, 1);
-    await notesArrive();
-    assert.match(notes[1], /^The game server turned the connection down: .+ \(after \d+ ms\) It accepted the QUIC connection, but not the game session\.$/);
-  });
+  for (const [name, where, note] of [
+    ["turns the session down", "/elsewhere", /^Connecting to the game server failed: .+ HTTP 404 \(after \d+ ms\)\.$/],
+    ["closes the connection", "/closes", /^Connecting to the game server failed: .+ \(it closed the connection with code \d+.*\) \(after \d+ ms\)\.$/],
+    ["never answers the request", "/silent", /^The game server accepted the QUIC connection, but didn't answer the request for a game session \(after 8\.\d s\)\.$/],
+  ]) {
+    await t.test(`so does one that ${name}`, async () => {
+      notes.length = natives.length = 0;
+      const connection = new WebTransport(new URL(where, url).href, pinned);
+      await assert.rejects(connection.ready);
+      assert.equal(natives.length, 1);
+      await notesArrive();
+      assert.match(notes[1], note);
+    });
+  }
 
   await t.test("anything but a game server keeps the browser's WebTransport, and the relay refuses it", async () => {
     natives.length = 0;

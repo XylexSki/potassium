@@ -105,6 +105,7 @@ export function createRelayVia() {
       perMessageDeflate: false,
       maxPayload: MAX_FRAME,
       handshakeTimeout: 15000,
+      origin: req.headers.origin, // the relay passes it to the game server
     });
     const giveUp = () => socket.destroy();
     upstream.once("error", giveUp);

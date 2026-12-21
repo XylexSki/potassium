@@ -108,7 +108,7 @@ server.listen(PORT, HOST, async () => {
   try {
     await loadLibrary();
   } catch (error) {
-    console.error(`The WebTransport library didn't load (${error.message}), so gameplay can't be relayed. Run npm install again and look for errors from @fails-components/webtransport.`);
+    console.error(`The WebTransport library didn't load (${error.message}), so gameplay can't be relayed. Run npm install again and look for errors from quico.`);
   }
   const chosen = process.env.TUNNEL;
   if (chosen === "none") return console.log(`No tunnel (TUNNEL=none). Point your https address (a domain you own, say) at http://localhost:${PORT} and paste it into Settings.`);
