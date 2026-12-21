@@ -3,9 +3,19 @@
 https://frchurch.org
 https://potassium-86vb.onrender.com
 
+## Roblox backend
+
+`/blox/` runs Roblox's own browser client. Its backend is built from [ytsodacan/webblox](https://github.com/ytsodacan/webblox) and [x8rr/webblox-built](https://github.com/x8rr/webblox-built):
+
+- `webblox/backend.js` (page): Roblox requests and WebSockets over Wisp, the cookie jar, the session. `webblox/roblox.js` holds the rules it follows (who the client says it is, how joins are asked for and answered).
+- `webblox/relay.js` (engine threads): the game connection, through a relay first, then straight to Roblox.
+- `blox.js` (server): the page's files and the engine. `bloxrelay.js`: the other end of the game connection. `bloxcheck.js`: what `/blox-relay/status` reports about this server's network.
+
+`node --test *.test.mjs` runs the tests (the relay test needs `openssl`).
+
 ## Roblox relay server
 
-Roblox sign-in, joining and gameplay go through the server of the site you're on. Roblox's game servers ignore some hosts (Render's, for one: games stop with error 279), so Settings > Roblox > Relay server can send all three through another server instead. Leave it empty to use the site's own server, which is what you want once Potassium runs somewhere Roblox answers (a domain you own pointing at a computer at home, say).
+Roblox sign-in, joining and gameplay go through the server of the site you're on. Roblox may turn some hosts away (error 279 when a game starts is one sign), so Settings > Roblox > Relay server can send all three through another server instead. Leave it empty to use the site's own server, which is what you want once Potassium runs somewhere Roblox answers (a domain you own pointing at a computer at home, say).
 
 **A computer at home.** Install [Node.js](https://nodejs.org) 20 or newer, download this repository, and in its folder run:
 

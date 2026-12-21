@@ -77,7 +77,7 @@ app.get("/", (req, res) => {
 });
 
 const server = http.createServer(app);
-// Roblox gameplay relay (WebSocket at /blox-relay), used only when that setting is on.
+// Roblox gameplay relay (WebSocket at /blox-relay): the Roblox page tries it before a direct connection.
 const handleRelayUpgrade = createRelay();
 // Chat tab (WebSocket at /chat).
 const handleChatUpgrade = createChat();

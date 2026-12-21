@@ -1,299 +1,296 @@
-/* Potassium: a stand-in for WebTransport that carries Roblox gameplay over a
-   WebSocket to this site's /blox-relay route (see bloxrelay.js).
-   blox.js serves it in front of WebClient.js, and it runs in the page and in the
-   engine's worker threads. It covers what the engine uses: ready/closed/close,
-   datagrams, send streams and incoming streams. Two modes, set by blox.js:
-   "relay": always relay.
-   "auto" (what the Roblox page uses): relay first, and connect straight to Roblox
-   only when the relay can't connect. */
-(function () {
+// Potassium: stands in for WebTransport so Roblox gameplay can go through a server, as in
+// ytsodacan/webblox's player/wt-shim.js. blox.js puts it in front of WebClient.js, so it runs in
+// the page and in every engine thread. Connections to Roblox's game servers go through the relay
+// first (/blox-relay on this site, or the relay server in Settings), since networks that block
+// Roblox block its game servers too, and straight to Roblox when the relay can't connect.
+// Anything else keeps the browser's own WebTransport. bloxrelay.js describes the messages.
+(() => {
   "use strict";
   if (globalThis.__potassiumRelay) return;
   globalThis.__potassiumRelay = true;
 
-  var MODE = globalThis.__potassiumRelayMode === "auto" ? "auto" : "relay";
-  var Native = typeof globalThis.WebTransport === "function" ? globalThis.WebTransport : null;
-  var T = { DATAGRAM: 1, OPEN: 2, DATA: 3, FIN: 4, RESET: 5, INCOMING: 6, STOP: 7 };
-  var CHUNK = 65536;
-  var PAUSE_AT = 4 * 1024 * 1024;
-  // origin works in the page and in workers (including ones started from a blob: URL)
-  var ORIGIN = globalThis.origin && globalThis.origin !== "null" ? globalThis.origin : globalThis.location.origin;
-  // Settings > Roblox > Relay server names another one (blox.js puts it in front of this file).
-  var SERVER = typeof globalThis.__potassiumRelayServer === "string" ? globalThis.__potassiumRelayServer : null;
-  var RELAY_URL = SERVER || ORIGIN.replace(/^http/, "ws") + "/blox-relay";
+  const Native = globalThis.WebTransport;
+  const GAME_SERVER = /\.qdmux\.roblox\.com$/;
+  const T = { DATAGRAM: 1, OPEN: 2, DATA: 3, FIN: 4, RESET: 5, INCOMING: 6, STOP: 7 };
+  const CHUNK = 65536;
+  const DATAGRAM_DROP_AT = 512 * 1024;
+  const PAUSE_AT = 4 * 1024 * 1024;
+  // Another relay server's address, which blox.js puts in front of this file.
+  const SERVER = globalThis.__potassiumRelayServer || null;
+  // origin works in the page and in workers (including ones started from a blob: URL).
+  const ORIGIN = globalThis.origin && globalThis.origin !== "null" ? globalThis.origin : location.origin;
+  const RELAY_URL = SERVER || `${ORIGIN.replace(/^http/, "ws")}/blox-relay`;
 
-  function relayError(message, source, code) {
-    var e = new Error(message);
-    e.name = "WebTransportError";
-    e.source = source || "session";
-    e.streamErrorCode = code == null ? null : code;
-    return e;
+  function transportError(message, source = "session", streamErrorCode = null) {
+    return Object.assign(new Error(message), { name: "WebTransportError", source, streamErrorCode });
   }
-  function bytesOf(chunk) {
-    if (chunk instanceof Uint8Array) return chunk;
-    if (ArrayBuffer.isView(chunk)) return new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength);
-    if (chunk instanceof ArrayBuffer || (typeof SharedArrayBuffer !== "undefined" && chunk instanceof SharedArrayBuffer)) return new Uint8Array(chunk);
-    throw new TypeError("WebTransport data must be a BufferSource");
-  }
-  function base64(source) {
-    var b = bytesOf(source), s = "";
-    for (var i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
-    return btoa(s);
-  }
-  function frame(type, id, payload) {
-    var n = payload ? payload.byteLength : 0;
-    var out = new Uint8Array(5 + n);
+  const bytesOf = (data) => (ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data));
+  function frame(type, id, payload = new Uint8Array(0)) {
+    const out = new Uint8Array(5 + payload.byteLength);
     out[0] = type;
-    new DataView(out.buffer).setUint32(1, id >>> 0);
-    if (n) out.set(payload, 5);
+    new DataView(out.buffer).setUint32(1, id);
+    out.set(payload, 5);
     return out;
   }
-  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
-  // Workers have no page to write on, so host.js shows these on Roblox's error panel.
+  // Threads have no page to write on, so the page shows these under Roblox's own error.
   function tell(text) {
     console.warn("[Potassium relay]", text);
-    try { var bc = new BroadcastChannel("potassium-relay"); bc.postMessage(String(text)); bc.close(); } catch (e) {}
+    try {
+      const channel = new BroadcastChannel("potassium-relay");
+      channel.postMessage(String(text));
+      channel.close();
+    } catch {}
   }
 
-  function RelayWebTransport(url, options) {
-    var self = this;
-    var parsed;
-    try { parsed = new URL(url); } catch (e) { throw new DOMException("Invalid URL", "SyntaxError"); }
-    if (parsed.protocol !== "https:") throw new DOMException("WebTransport URLs must use https", "SyntaxError");
-    options = options || {};
+  // A promise with its resolve and reject, whose rejection nobody has to handle.
+  function deferred() {
+    const out = {};
+    out.promise = new Promise((resolve, reject) => Object.assign(out, { resolve, reject }));
+    out.promise.catch(() => {});
+    return out;
+  }
 
-    var ws = new WebSocket(RELAY_URL);
-    ws.binaryType = "arraybuffer";
-    var state = "connecting";
-    var nextSend = 2; // browser-opened streams: even ids
-    var incoming = new Map(); // id -> ReadableStream controller
-    var readyRes, readyRej, closedRes, closedRej;
-    this.ready = new Promise(function (a, b) { readyRes = a; readyRej = b; });
-    this.closed = new Promise(function (a, b) { closedRes = a; closedRej = b; });
-    this.ready.catch(function () {});
-    this.closed.catch(function () {});
-    this.reliability = "supports-unreliable";
-    this.congestionControl = "default";
+  // One connection through the relay, with the parts of WebTransport the engine uses.
+  class RelayedConnection {
+    #ws = new WebSocket(RELAY_URL);
+    #state = "connecting"; // then open, then closed
+    #ready = deferred();
+    #closed = deferred();
+    #incoming = new Map(); // Roblox's stream id -> the controller of its ReadableStream
+    #streams = null;
+    #received = null; // the datagrams' controller
+    #nextId = 2; // this side's streams have even ids
 
-    function send(data) {
-      if (ws.readyState === 1) ws.send(data);
-    }
-    async function room() {
-      while (ws.readyState === 1 && ws.bufferedAmount > PAUSE_AT) await wait(10);
-    }
-    function failAll(err) {
-      incoming.forEach(function (c) { try { c.error(err); } catch (e) {} });
-      incoming.clear();
-      try { dgController.error(err); } catch (e) {}
-      try { streamsController.error(err); } catch (e) {}
-    }
-    function end(info, err) {
-      if (state === "closed") return;
-      var wasConnecting = state === "connecting";
-      state = "closed";
-      if (err) {
-        if (wasConnecting) readyRej(err);
-        closedRej(err);
-        failAll(err);
-      } else {
-        if (wasConnecting) readyRej(relayError("The connection closed before it was ready"));
-        closedRes(info || { closeCode: 0, reason: "" });
-        incoming.forEach(function (c) { try { c.close(); } catch (e) {} });
-        incoming.clear();
-        try { dgController.close(); } catch (e) {}
-        try { streamsController.close(); } catch (e) {}
-      }
-      try { ws.close(); } catch (e) {}
-    }
-
-    /* datagrams */
-    var dgController;
-    var dgReadable = new ReadableStream({
-      start: function (c) { dgController = c; }
-    }, { highWaterMark: 256 });
-    function datagramWritable() {
-      return new WritableStream({
-        write: function (chunk) {
-          if (state !== "open") throw relayError("The connection isn't open");
-          var b = bytesOf(chunk);
-          // a datagram that can't be sent right away is dropped, like on a real connection
-          if (ws.bufferedAmount < 512 * 1024) send(frame(T.DATAGRAM, 0, b));
-        }
-      });
-    }
-    var dgWritable = datagramWritable();
-    this.datagrams = {
-      readable: dgReadable,
-      writable: dgWritable,
-      createWritable: function () { return datagramWritable(); },
+    ready = this.#ready.promise;
+    closed = this.#closed.promise;
+    reliability = "supports-unreliable";
+    congestionControl = "default";
+    incomingUnidirectionalStreams = new ReadableStream({ start: (c) => void (this.#streams = c) });
+    incomingBidirectionalStreams = new ReadableStream();
+    datagrams = {
+      readable: new ReadableStream({ start: (c) => void (this.#received = c) }, { highWaterMark: 256 }),
+      writable: this.#datagramSink(),
+      createWritable: () => this.#datagramSink(),
       maxDatagramSize: 1200,
       incomingMaxAge: null,
       outgoingMaxAge: null,
       incomingHighWaterMark: 256,
-      outgoingHighWaterMark: 256
+      outgoingHighWaterMark: 256,
     };
 
-    /* incoming streams (server to browser) */
-    var streamsController;
-    this.incomingUnidirectionalStreams = new ReadableStream({
-      start: function (c) { streamsController = c; }
-    });
-    this.incomingBidirectionalStreams = new ReadableStream({ start: function () {} });
-
-    function onIncoming(id) {
-      var stream = new ReadableStream({
-        start: function (c) { incoming.set(id, c); },
-        cancel: function () { incoming.delete(id); send(frame(T.STOP, id)); }
-      }, { highWaterMark: 64 });
-      try { streamsController.enqueue(stream); } catch (e) {}
+    constructor(url, options) {
+      const ws = this.#ws;
+      ws.binaryType = "arraybuffer";
+      ws.onopen = () => {
+        tell("connecting to Roblox's game server…");
+        const hashes = (options.serverCertificateHashes ?? []).map((hash) => btoa(String.fromCharCode(...bytesOf(hash.value))));
+        this.#send(JSON.stringify({ t: "open", url: url.href, hashes }));
+      };
+      ws.onmessage = ({ data }) => {
+        if (typeof data === "string") return this.#onText(JSON.parse(data));
+        try {
+          this.#onFrame(new Uint8Array(data));
+        } catch {} // for a stream the engine stopped reading
+      };
+      ws.onclose = () => {
+        if (this.#state === "closed") return;
+        const text =
+          this.#state === "open" ? "The gameplay relay disconnected"
+          : SERVER ? "Couldn't reach it. Check that it's still running and that its address in Settings is current"
+          : "Couldn't reach Potassium's gameplay relay";
+        tell(text);
+        this.#end(null, transportError(text));
+      };
     }
 
-    /* send streams (browser to server) */
-    this.createUnidirectionalStream = function () {
-      if (state === "closed") return Promise.reject(relayError("The connection is closed"));
-      return self.ready.then(function () {
-        if (state !== "open") throw relayError("The connection is closed");
-        var id = nextSend;
-        nextSend += 2;
-        send(frame(T.OPEN, id));
-        return new WritableStream({
-          write: async function (chunk) {
-            if (state !== "open") throw relayError("The connection is closed", "stream");
-            var b = bytesOf(chunk);
-            for (var at = 0; at < b.byteLength; at += CHUNK) {
-              await room();
-              send(frame(T.DATA, id, b.subarray(at, at + CHUNK)));
-            }
-          },
-          close: function () { send(frame(T.FIN, id)); },
-          abort: function () { send(frame(T.RESET, id, new Uint8Array(4))); }
-        });
-      });
-    };
-    this.createBidirectionalStream = function () {
-      return Promise.reject(relayError("Two-way streams aren't relayed"));
-    };
+    #send(data) {
+      if (this.#ws.readyState === WebSocket.OPEN) this.#ws.send(data);
+    }
 
-    this.close = function (info) {
-      info = info || {};
-      if (state === "closed") return;
-      var code = Number(info.closeCode) >>> 0, reason = String(info.reason || "");
-      try { send(JSON.stringify({ t: "close", code: code, reason: reason })); } catch (e) {}
-      end({ closeCode: code, reason: reason });
-    };
+    #onText(message) {
+      if (message.t === "ready" && this.#state === "connecting") {
+        tell("connected to Roblox's game server.");
+        this.#state = "open";
+        if (message.maxDatagramSize > 0) this.datagrams.maxDatagramSize = message.maxDatagramSize;
+        this.#ready.resolve();
+      } else if (message.t === "closed") {
+        tell(`Roblox's game server closed the connection (code ${message.code >>> 0}${message.reason ? `, ${message.reason}` : ""}).`);
+        this.#end({ closeCode: message.code >>> 0, reason: String(message.reason || "") });
+      } else if (message.t === "error") {
+        tell(message.message);
+        this.#end(null, transportError(String(message.message || "relay error")));
+      }
+    }
 
-    ws.onopen = function () {
-      tell("connecting to Roblox's game server…");
-      var hashes = [];
-      (options.serverCertificateHashes || []).forEach(function (h) {
-        if (h && h.value) { try { hashes.push(base64(h.value)); } catch (e) {} }
-      });
-      send(JSON.stringify({ t: "open", url: parsed.href, hashes: hashes }));
-    };
-    ws.onmessage = function (ev) {
-      if (typeof ev.data === "string") {
-        var m;
-        try { m = JSON.parse(ev.data); } catch (e) { return; }
-        if (m.t === "ready" && state === "connecting") {
-          tell("connected to Roblox's game server.");
-          state = "open";
-          if (typeof m.maxDatagramSize === "number" && m.maxDatagramSize > 0) self.datagrams.maxDatagramSize = m.maxDatagramSize;
-          readyRes();
-        } else if (m.t === "closed") {
-          tell("Roblox's game server closed the connection (code " + (m.code >>> 0) + (m.reason ? ", " + m.reason : "") + ").");
-          end({ closeCode: m.code >>> 0, reason: String(m.reason || "") });
-        } else if (m.t === "error") {
-          tell(m.message);
-          end(null, relayError(String(m.message || "relay error")));
-        }
+    #onFrame(data) {
+      if (data.length < 5 || this.#state === "closed") return;
+      const type = data[0];
+      const id = new DataView(data.buffer).getUint32(1);
+      const payload = data.slice(5);
+      if (type === T.DATAGRAM) {
+        if (this.#received.desiredSize > 0) this.#received.enqueue(payload);
         return;
       }
-      var buf = new Uint8Array(ev.data);
-      if (buf.length < 5) return;
-      var type = buf[0];
-      var id = new DataView(buf.buffer, buf.byteOffset, buf.byteLength).getUint32(1);
-      var payload = buf.subarray(5);
-      if (type === T.DATAGRAM) {
-        if (dgController && dgController.desiredSize > 0) { try { dgController.enqueue(payload.slice()); } catch (e) {} }
-      } else if (type === T.INCOMING) {
-        onIncoming(id);
-      } else if (type === T.DATA) {
-        var c = incoming.get(id);
-        if (c) { try { c.enqueue(payload.slice()); } catch (e) {} }
-      } else if (type === T.FIN) {
-        var cf = incoming.get(id);
-        if (cf) { incoming.delete(id); try { cf.close(); } catch (e) {} }
-      } else if (type === T.RESET) {
-        var cr = incoming.get(id);
-        var code = payload.length >= 4 ? new DataView(payload.buffer, payload.byteOffset, 4).getUint32(0) : 0;
-        if (cr) { incoming.delete(id); try { cr.error(relayError("The stream was reset", "stream", code)); } catch (e) {} }
+      if (type === T.INCOMING) {
+        const stream = new ReadableStream(
+          {
+            start: (controller) => void this.#incoming.set(id, controller),
+            cancel: () => {
+              this.#incoming.delete(id);
+              this.#send(frame(T.STOP, id));
+            },
+          },
+          { highWaterMark: 64 },
+        );
+        this.#streams.enqueue(stream);
+        return;
       }
-    };
-    ws.onerror = function () {};
-    ws.onclose = function () {
-      if (state === "closed") return;
-      var text = state !== "connecting" ? "The gameplay relay disconnected"
-        : SERVER ? "Couldn't reach it. Check that it's still running and that its address in Settings is current"
-        : "Couldn't reach Potassium's gameplay relay";
-      tell(text);
-      end(null, relayError(text));
-    };
-  }
+      const controller = this.#incoming.get(id);
+      if (!controller) return;
+      if (type === T.DATA) return controller.enqueue(payload);
+      this.#incoming.delete(id);
+      if (type === T.FIN) controller.close();
+      if (type === T.RESET) controller.error(transportError("The stream was reset", "stream", payload.length >= 4 ? new DataView(payload.buffer).getUint32(0) : 0));
+    }
 
-  // Relays first: the join went out from this site's server (over Wisp), and Roblox seems to
-  // let only a few addresses use one join's ticket (the engine has EarlyPacketMaxIpsPerToken),
-  // so trying this device's own connection first could lock the relay out. That connection is
-  // tried only when the relay can't connect. The engine reads datagrams and streams only once
-  // ready resolves, by which time they belong to whichever connection won.
-  function AutoWebTransport(url, options) {
-    var self = this, current = null, closing = false;
-    var readyRes, readyRej, closedRes, closedRej;
-    this.ready = new Promise(function (a, b) { readyRes = a; readyRej = b; });
-    this.closed = new Promise(function (a, b) { closedRes = a; closedRej = b; });
-    this.ready.catch(function () {});
-    this.closed.catch(function () {});
-    function use(t) {
-      current = t;
-      ["datagrams", "incomingUnidirectionalStreams", "incomingBidirectionalStreams", "reliability", "congestionControl"].forEach(function (k) { self[k] = t[k]; });
+    // Ends the connection once: with Roblox's close info, or with an error.
+    #end(info, error) {
+      if (this.#state === "closed") return;
+      this.#ready.reject(error ?? transportError("The connection closed before it was ready")); // does nothing once ready
+      this.#state = "closed";
+      if (error) this.#closed.reject(error);
+      else this.#closed.resolve(info);
+      for (const controller of [...this.#incoming.values(), this.#received, this.#streams]) {
+        try {
+          if (error) controller.error(error);
+          else controller.close();
+        } catch {} // the engine cancelled it
+      }
+      this.#incoming.clear();
+      this.#ws.close();
     }
-    function won(t) {
-      t.closed.then(closedRes, closedRej);
-      readyRes();
-    }
-    function lost(error) {
-      readyRej(error);
-      if (closing) closedRes({ closeCode: 0, reason: "" });
-      else closedRej(error);
-    }
-    var relay = new RelayWebTransport(url, options); // a bad URL throws here, as the engine expects
-    use(relay);
-    relay.ready.then(function () { won(relay); }, function (error) {
-      if (closing) return lost(error);
-      tell("couldn't connect, so this device tries Roblox's game server directly.");
-      var direct, started = Date.now();
-      try { direct = new Native(url, options); } catch (e) { return lost(error); }
-      direct.closed.catch(function () {});
-      use(direct);
-      direct.ready.then(function () { won(direct); }, function (e) {
-        tell("this device's direct try didn't connect either (after " + ((Date.now() - started) / 1000).toFixed(1) + " s): " + String((e && e.message) || e || "no reason given").replace(/\.$/, "") + ".");
-        lost(e || error);
+
+    #datagramSink() {
+      return new WritableStream({
+        write: (data) => {
+          if (this.#state !== "open") throw transportError("The connection isn't open");
+          // One that can't be sent right away is dropped, as on a real connection.
+          if (this.#ws.bufferedAmount < DATAGRAM_DROP_AT) this.#send(frame(T.DATAGRAM, 0, bytesOf(data)));
+        },
       });
-    });
-    this.createUnidirectionalStream = function () {
-      return self.ready.then(function () { return current.createUnidirectionalStream(); });
-    };
-    this.createBidirectionalStream = function () {
-      return self.ready.then(function () { return current.createBidirectionalStream(); });
-    };
-    this.getStats = function () {
-      return current && current.getStats ? current.getStats() : Promise.resolve({});
-    };
-    this.close = function (info) {
-      closing = true;
-      return current.close(info);
-    };
+    }
+
+    async createUnidirectionalStream() {
+      await this.ready;
+      if (this.#state !== "open") throw transportError("The connection is closed");
+      const id = this.#nextId;
+      this.#nextId += 2;
+      this.#send(frame(T.OPEN, id));
+      return new WritableStream({
+        write: async (data) => {
+          const bytes = bytesOf(data);
+          for (let at = 0; at < bytes.byteLength; at += CHUNK) {
+            while (this.#ws.bufferedAmount > PAUSE_AT && this.#state === "open") await new Promise((resolve) => setTimeout(resolve, 10));
+            if (this.#state !== "open") throw transportError("The connection is closed", "stream");
+            this.#send(frame(T.DATA, id, bytes.subarray(at, at + CHUNK)));
+          }
+        },
+        close: () => this.#send(frame(T.FIN, id)),
+        abort: () => this.#send(frame(T.RESET, id, new Uint8Array(4))),
+      });
+    }
+
+    // No numbers to give; the engine reads what's missing as unknown.
+    async getStats() {
+      return { datagrams: {} };
+    }
+
+    close({ closeCode = 0, reason = "" } = {}) {
+      this.#send(JSON.stringify({ t: "close", code: closeCode >>> 0, reason: String(reason) }));
+      this.#end({ closeCode: closeCode >>> 0, reason: String(reason) });
+    }
   }
 
-  globalThis.WebTransport = MODE === "auto" && Native ? AutoWebTransport : RelayWebTransport;
-  if (globalThis.document) console.log("[Potassium] Roblox gameplay: " + (SERVER ? "through the relay server " + SERVER.replace(/^wss?:\/\//, "").replace(/\/blox-relay$/, "") : "through Potassium's relay") + (MODE === "auto" ? ", then direct if that doesn't connect" : ""));
+  // What the engine gets as WebTransport. It reads datagrams and streams only once ready resolves,
+  // by which time they belong to whichever connection won.
+  class GameTransport {
+    #connection = null;
+    #ready = deferred();
+    #closed = deferred();
+    #closing = false;
+    ready = this.#ready.promise;
+    closed = this.#closed.promise;
+
+    constructor(url, options = {}) {
+      const target = URL.canParse(url) ? new URL(url) : null;
+      if (!target || !GAME_SERVER.test(target.hostname)) {
+        if (!Native) throw new TypeError("WebTransport isn't available in this browser");
+        return new Native(url, options);
+      }
+      if (target.protocol !== "https:") throw new DOMException("WebTransport URLs must use https", "SyntaxError");
+      this.#use(new RelayedConnection(target, options), (error) => {
+        if (this.#closing || !Native) return this.#lost(error);
+        tell("couldn't connect, so this device tries Roblox's game server directly.");
+        const started = Date.now();
+        let direct;
+        try {
+          direct = new Native(url, options);
+        } catch {
+          return this.#lost(error);
+        }
+        this.#use(direct, (directError) => {
+          const why = String(directError?.message || "no reason given").replace(/\.$/, "");
+          tell(`this device's direct try didn't connect either (after ${((Date.now() - started) / 1000).toFixed(1)} s): ${why}.`);
+          this.#lost(directError);
+        });
+      });
+    }
+
+    #use(connection, failed) {
+      this.#connection = connection;
+      connection.closed.catch(() => {});
+      connection.ready.then(() => {
+        connection.closed.then(this.#closed.resolve, this.#closed.reject);
+        this.#ready.resolve();
+      }, failed);
+    }
+    #lost(error) {
+      this.#ready.reject(error);
+      if (this.#closing) this.#closed.resolve({ closeCode: 0, reason: "" });
+      else this.#closed.reject(error);
+    }
+
+    get datagrams() {
+      return this.#connection.datagrams;
+    }
+    get incomingUnidirectionalStreams() {
+      return this.#connection.incomingUnidirectionalStreams;
+    }
+    get incomingBidirectionalStreams() {
+      return this.#connection.incomingBidirectionalStreams;
+    }
+    get reliability() {
+      return this.#connection.reliability;
+    }
+    get congestionControl() {
+      return this.#connection.congestionControl;
+    }
+    async createUnidirectionalStream() {
+      await this.ready;
+      return this.#connection.createUnidirectionalStream();
+    }
+    async getStats() {
+      return this.#connection.getStats();
+    }
+    close(info) {
+      this.#closing = true;
+      this.#connection.close(info);
+    }
+  }
+
+  globalThis.WebTransport = GameTransport;
+  if (globalThis.document) {
+    const through = SERVER ? `the relay server ${SERVER.replace(/^wss?:\/\/|\/blox-relay$/g, "")}` : "Potassium's relay";
+    console.log(`[Potassium] Roblox gameplay: through ${through}${Native ? ", then direct if that doesn't connect" : ""}`);
+  }
 })();

@@ -1,18 +1,25 @@
-// /blox/: Roblox's browser client (webblox). Node port of webblox's server/blox.ts
-// (https://github.com/x8rr/webblox-built) for Potassium's Express server.
+// /blox/: serves Roblox's browser client (webblox).
 //
-// Serves the host page (webblox/), the epoxy Wisp client it uses, and the engine
-// that `npm run fetch:webblox` downloads into vendor/webblox/engine/.
-// Every response is cross-origin isolated: the engine runs on threads over shared
-// WebAssembly memory, which needs SharedArrayBuffer.
+//   /blox/                          the page (webblox/): its UI, its backend, its service worker
+//   /blox/epoxy.mjs                 the Wisp client that backend uses
+//   /blox/engine/…                  Roblox's engine, from vendor/webblox/engine/
+//                                   (npm run fetch:webblox), else from Roblox's CDN
+//   /blox/engine-auto[~<relay>]/…   the same engine with the gameplay relay (webblox/relay.js) in
+//                                   front of WebClient.js, the script every engine thread loads.
+//                                   <relay> is another relay's wss:// address in base64url: the
+//                                   engine's worker threads can't read the page's settings.
+//
+// Every answer is cross-origin isolated: the engine runs on threads over shared WebAssembly
+// memory, which needs SharedArrayBuffer. File serving follows x8rr/webblox-built's
+// server/blox.ts; the relay in front of WebClient.js follows ytsodacan/webblox's server.mjs.
 import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
-import { extname, normalize, resolve, sep } from "node:path";
+import { extname, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 
 export const BLOX_PREFIX = "/blox/";
 
-const HOST_FILES = new Set(["index.html", "host.js", "host.css", "sw.js"]);
+const PAGE_FILES = new Set(["index.html", "host.js", "host.css", "backend.js", "roblox.js", "sw.js"]);
 const MIME_TYPES = {
   ".css": "text/css; charset=utf-8",
   ".html": "text/html; charset=utf-8",
@@ -25,7 +32,9 @@ const MIME_TYPES = {
   ".txt": "text/plain; charset=utf-8",
   ".wasm": "application/wasm",
 };
-// Engine content paths as the engine's metadata list writes them.
+const typeOf = (path) => MIME_TYPES[extname(path).toLowerCase()];
+const ENGINE_URL = /^engine(?:-auto(?:~([A-Za-z0-9_-]{1,700}))?)?\//;
+// Engine file names as the engine's own file list writes them.
 const ENGINE_PATH = /^[A-Za-z0-9_@ .()+-]+(?:\/[A-Za-z0-9_@ .()+-]+)*$/;
 
 const ISOLATION = {
@@ -36,19 +45,44 @@ const ISOLATION = {
   "X-Content-Type-Options": "nosniff",
 };
 
-function send(res, status, headers, body) {
-  res.writeHead(status, { ...headers, ...ISOLATION });
-  res.end(body);
+function sendText(res, status, text, headers = {}) {
+  res.writeHead(status, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", ...headers, ...ISOLATION });
+  res.end(text);
 }
-
-function notFound(res) {
-  send(res, 404, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" }, "Not found");
-}
+const notFound = (res) => sendText(res, 404, "Not found");
 
 async function fileInfo(path) {
+  const info = await stat(path).catch(() => null);
+  return info?.isFile() ? info : null;
+}
+
+// Sends a file or, when it's given, a body made from one. Revalidated on every load (no-cache +
+// last-modified): the engine keeps the same paths across versions, so a cached WebClient.js must
+// never outlive the WebClient.wasm it was built with.
+function send(req, res, { type, mtimeMs, size, encoding, file, body }) {
+  const headers = {
+    "content-type": type || "application/octet-stream",
+    "cache-control": "no-cache",
+    "last-modified": new Date(mtimeMs).toUTCString(),
+    ...(encoding ? { "content-encoding": encoding, vary: "Accept-Encoding" } : {}),
+    ...ISOLATION,
+  };
+  const since = Date.parse(req.headers["if-modified-since"] ?? "");
+  if (Number.isFinite(since) && Math.floor(mtimeMs / 1000) <= Math.floor(since / 1000)) {
+    res.writeHead(304, headers);
+    return res.end();
+  }
+  res.writeHead(200, { ...headers, "content-length": size });
+  if (req.method === "HEAD" || body) res.end(req.method === "HEAD" ? undefined : body);
+  else createReadStream(file).on("error", () => res.destroy()).pipe(res);
+}
+
+// The wss:// address (ws:// only to this computer) in an engine-auto~<relay>/ path, or null.
+function relayAddress(encoded) {
   try {
-    const info = await stat(path);
-    return info.isFile() ? info : null;
+    const url = new URL(Buffer.from(encoded, "base64url").toString("utf8"));
+    const local = url.protocol === "ws:" && ["localhost", "127.0.0.1"].includes(url.hostname);
+    return (url.protocol === "wss:" || local) && !url.username && !url.password ? url.href : null;
   } catch {
     return null;
   }
@@ -57,101 +91,47 @@ async function fileInfo(path) {
 export function createBloxHandler(paths) {
   const host = resolve(paths.host);
   const engine = resolve(paths.engine);
-  const epoxy = resolve(paths.epoxy);
+  const relayScript = resolve(host, "relay.js");
 
-  // Revalidated on every load (no-cache + last-modified): the engine keeps the
-  // same paths across versions, so a cached WebClient.js must never outlive the
-  // WebClient.wasm it was built with.
-  async function serveFile(req, res, path) {
+  async function sendFile(req, res, path) {
     const info = await fileInfo(path);
     if (!info) return false;
-    const headers = {
-      "content-type": MIME_TYPES[extname(path).toLowerCase()] || "application/octet-stream",
-      "cache-control": "no-cache",
-      "last-modified": info.mtime.toUTCString(),
-    };
-    const since = Date.parse(req.headers["if-modified-since"] ?? "");
-    if (Number.isFinite(since) && Math.floor(info.mtimeMs / 1000) <= Math.floor(since / 1000)) {
-      send(res, 304, headers);
-      return true;
-    }
-    let source = path;
-    let size = info.size;
     // fetch-webblox.mjs leaves a gzip copy of the 100 MB engine binary.
-    const gzip = await fileInfo(`${path}.gz`);
-    if (gzip && /\bgzip\b/.test(req.headers["accept-encoding"] ?? "")) {
-      source = `${path}.gz`;
-      size = gzip.size;
-      headers["content-encoding"] = "gzip";
-      headers.vary = "Accept-Encoding";
-    }
-    headers["content-length"] = String(size);
-    res.writeHead(200, { ...headers, ...ISOLATION });
-    if (req.method === "HEAD") res.end();
-    else createReadStream(source).on("error", () => res.destroy()).pipe(res);
+    const gzip = /\bgzip\b/.test(req.headers["accept-encoding"] ?? "") ? await fileInfo(`${path}.gz`) : null;
+    send(req, res, {
+      type: typeOf(path),
+      mtimeMs: info.mtimeMs,
+      size: (gzip ?? info).size,
+      encoding: gzip && "gzip",
+      file: gzip ? `${path}.gz` : path,
+    });
     return true;
   }
 
-  // A wss:// address (ws:// only to this computer) without a user name or password, or null.
-  function relayServer(encoded) {
-    try {
-      const url = new URL(Buffer.from(encoded, "base64url").toString("utf8"));
-      const local = url.protocol === "ws:" && ["localhost", "127.0.0.1"].includes(url.hostname);
-      return (url.protocol === "wss:" || local) && !url.username && !url.password ? url.href : null;
-    } catch {
-      return null;
-    }
-  }
-
-  async function serveWithRelay(req, res, path, mode, server) {
-    const [info, relayInfo] = await Promise.all([fileInfo(path), fileInfo(resolve(host, "relay.js"))]);
+  async function sendRelayed(req, res, path, relay) {
+    const [info, relayInfo] = await Promise.all([fileInfo(path), fileInfo(relayScript)]);
     if (!info || !relayInfo) return false;
-    const mtime = Math.max(info.mtimeMs, relayInfo.mtimeMs);
-    const headers = {
-      "content-type": MIME_TYPES[".js"],
-      "cache-control": "no-cache",
-      "last-modified": new Date(mtime).toUTCString(),
-    };
-    const since = Date.parse(req.headers["if-modified-since"] ?? "");
-    if (Number.isFinite(since) && Math.floor(mtime / 1000) <= Math.floor(since / 1000)) {
-      send(res, 304, headers);
-      return true;
-    }
     const body = Buffer.concat([
-      Buffer.from(`globalThis.__potassiumRelayMode = ${JSON.stringify(mode)};\n`),
-      Buffer.from(server ? `globalThis.__potassiumRelayServer = ${JSON.stringify(server)};\n` : ""),
-      await readFile(resolve(host, "relay.js")),
+      Buffer.from(relay ? `globalThis.__potassiumRelayServer = ${JSON.stringify(relay)};\n` : ""),
+      await readFile(relayScript),
       Buffer.from("\n;\n"),
       await readFile(path),
     ]);
-    headers["content-length"] = String(body.length);
-    res.writeHead(200, { ...headers, ...ISOLATION });
-    res.end(req.method === "HEAD" ? undefined : body);
+    send(req, res, { type: typeOf(path), mtimeMs: Math.max(info.mtimeMs, relayInfo.mtimeMs), size: body.length, body });
     return true;
   }
 
-  // The metadata list is the engine's own prefetch list, not a promise that it
-  // never asks for anything else, so a file missing from disk comes from the CDN
-  // folder the engine was downloaded from.
-  async function fromCdn(req, res, relative) {
-    let source;
-    try {
-      source = JSON.parse(await readFile(resolve(engine, "version.json"), "utf8")).source;
-    } catch {
-      return notFound(res);
-    }
+  // The engine's file list is what it prefetches, not a promise that it asks for nothing else, so
+  // a file that isn't on disk comes from the CDN folder the engine was downloaded from.
+  async function sendFromCdn(req, res, path) {
+    const source = await readFile(resolve(engine, "version.json"), "utf8").then((text) => JSON.parse(text).source).catch(() => null);
     if (typeof source !== "string" || !source.startsWith("https://setup.rbxcdn.com/webclient/")) return notFound(res);
     const abort = new AbortController();
     res.on("close", () => abort.abort());
-    let upstream;
-    try {
-      upstream = await fetch(`${source}/${encodeURI(relative)}`, { method: req.method, signal: abort.signal });
-    } catch {
-      return notFound(res);
-    }
-    if (!upstream.ok) return notFound(res);
+    const upstream = await fetch(`${source}/${encodeURI(path)}`, { method: req.method, signal: abort.signal }).catch(() => null);
+    if (!upstream?.ok) return notFound(res);
     res.writeHead(200, {
-      "content-type": MIME_TYPES[extname(relative).toLowerCase()] || upstream.headers.get("content-type") || "application/octet-stream",
+      "content-type": typeOf(path) || upstream.headers.get("content-type") || "application/octet-stream",
       "cache-control": "no-cache",
       ...ISOLATION,
     });
@@ -159,51 +139,45 @@ export function createBloxHandler(paths) {
     else Readable.fromWeb(upstream.body).on("error", () => res.destroy()).pipe(res);
   }
 
+  async function sendEngine(req, res, relative) {
+    const [prefix, encoded] = ENGINE_URL.exec(relative);
+    const relay = encoded ? relayAddress(encoded) : null;
+    if (encoded && !relay) return notFound(res);
+    const name = relative.slice(prefix.length);
+    if (!ENGINE_PATH.test(name) || name.split("/").some((part) => part === "." || part === "..")) return notFound(res);
+    const path = resolve(engine, name);
+    if (!path.startsWith(`${engine}${sep}`)) return notFound(res);
+    if (name === "WebClient.js" && prefix !== "engine/") return (await sendRelayed(req, res, path, relay)) || notFound(res);
+    // WasmPlayer.js asks for WebClient.wasm.br and .gz before WebClient.wasm. With the engine on
+    // disk, send it on to the plain name, which sendFile answers with the 36 MB gzip copy, instead
+    // of relaying Roblox's .br decoded (100 MB) from the CDN each time.
+    if (/\.(br|gz)$/.test(path) && (await fileInfo(path.slice(0, -3)))) return notFound(res);
+    return (await sendFile(req, res, path)) || sendFromCdn(req, res, name);
+  }
+
   // Express middleware: handles /blox and /blox/*, passes everything else on.
   return async function handleBlox(req, res, next) {
-    const pathname = new URL(req.url ?? "/", "http://localhost").pathname;
+    // Split by hand: new URL() throws on an address like "//", which would take the server down.
+    const [, pathname, search] = /^([^?]*)(.*)$/s.exec(req.url);
     if (pathname === "/blox") {
-      const search = req.url.includes("?") ? req.url.slice(req.url.indexOf("?")) : "";
       res.writeHead(308, { location: `${BLOX_PREFIX}${search}` });
       return res.end();
     }
     if (!pathname.startsWith(BLOX_PREFIX)) return next();
+    if (req.method !== "GET" && req.method !== "HEAD") return sendText(res, 405, "Method not allowed", { allow: "GET, HEAD" });
     try {
-      if (req.method !== "GET" && req.method !== "HEAD") {
-        return send(res, 405, { allow: "GET, HEAD" }, "Method not allowed");
-      }
       let relative;
       try {
-        relative = decodeURIComponent(pathname.slice(BLOX_PREFIX.length));
+        relative = decodeURIComponent(pathname.slice(BLOX_PREFIX.length)) || "index.html";
       } catch {
         return notFound(res);
       }
-      if (relative === "") relative = "index.html";
-      if (relative === "epoxy.mjs") return (await serveFile(req, res, epoxy)) || notFound(res);
-      if (HOST_FILES.has(relative)) return (await serveFile(req, res, resolve(host, relative))) || notFound(res);
-      // engine-relay/ and engine-auto/ are the same engine with Potassium's gameplay relay
-      // (webblox/relay.js) in front of WebClient.js: always relayed, or relayed first and
-      // direct only when the relay fails. The Roblox page uses engine-auto/.
-      // engine-<mode>~<relay>/ also names a relay server (Settings > Roblox), as the base64url of its
-      // /blox-relay address: the engine's worker threads can't read the page's storage.
-      const match = /^engine-(relay|auto)(?:~([A-Za-z0-9_-]{1,700}))?\//.exec(relative);
-      const mode = match?.[1];
-      const server = match?.[2] ? relayServer(match[2]) : null;
-      if (match?.[2] && !server) return notFound(res);
-      if (!mode && !relative.startsWith("engine/")) return notFound(res);
-      const enginePath = relative.slice(match ? match[0].length : "engine/".length);
-      if (mode && enginePath === "WebClient.js") return (await serveWithRelay(req, res, resolve(engine, "WebClient.js"), mode, server)) || notFound(res);
-      if (!ENGINE_PATH.test(enginePath) || enginePath.split("/").some((part) => part === "." || part === "..")) return notFound(res);
-      const path = resolve(engine, normalize(enginePath));
-      if (!path.startsWith(`${engine}${sep}`)) return notFound(res);
-      // WasmPlayer.js asks for WebClient.wasm.br and .gz before WebClient.wasm. With the
-      // engine on disk, send it on to the plain name, which serveFile answers with the 36 MB
-      // gzip copy, instead of relaying Roblox's .br decoded (100 MB) from the CDN each time.
-      if (/\.(br|gz)$/.test(path) && (await fileInfo(path.slice(0, -3)))) return notFound(res);
-      if (await serveFile(req, res, path)) return;
-      return fromCdn(req, res, enginePath);
+      if (ENGINE_URL.test(relative)) return await sendEngine(req, res, relative);
+      const page = relative === "epoxy.mjs" ? resolve(paths.epoxy) : PAGE_FILES.has(relative) ? resolve(host, relative) : null;
+      if (!page || !(await sendFile(req, res, page))) notFound(res);
     } catch (error) {
-      if (!res.headersSent) send(res, 500, { "content-type": "text/plain; charset=utf-8" }, "Server error");
+      console.error("[blox]", pathname, error);
+      if (!res.headersSent) sendText(res, 500, "Server error");
       else res.destroy(error);
     }
   };
