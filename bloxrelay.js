@@ -144,7 +144,8 @@ function relaySession(ws) {
       counted = false;
       active--;
     }
-    if (error) sendJSON({ t: "error", message: String(error).slice(0, 200) });
+    // our own messages, with the QUIC test and addresses at the end: keep them whole
+    if (error) sendJSON({ t: "error", message: String(error).slice(0, 1000) });
     else sendJSON({ t: "closed", code: code >>> 0, reason: String(reason || "").slice(0, 200) });
     try {
       wt?.close({ closeCode: 0, reason: "" });
