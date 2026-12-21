@@ -3,8 +3,21 @@
 :root {
   --bg: #0d0d0e; --panel: #161617; --panel2: #202022; --line: #2e2e31; --text: #f5f5f5; --muted: #9a9a9f;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --mono: ui-monospace, Menlo, Consolas, monospace;
+  --accent: var(--text); --accent-ink: var(--bg);
   color-scheme: dark;
 }
+/* The launcher follows the theme picked on the home page; the loading screen, drawn over game art, stays dark. */
+:root[data-theme="paper"]:has(.launcher) { --bg: #f6f4ef; --panel: #ffffff; --panel2: #ece9e1; --line: #d9d4c8; --text: #23201a; --muted: #6f6a5e; --accent: #1f6f5c; --accent-ink: #ffffff; color-scheme: light; }
+:root[data-theme="dusk"]:has(.launcher) { --bg: #1c1530; --panel: #261d42; --panel2: #31265a; --line: #443673; --text: #efe9ff; --muted: #a597cf; --accent: #ff7ab8; --accent-ink: #2a0818; }
+:root[data-theme="terminal"]:has(.launcher) { --bg: #0b120d; --panel: #111c14; --panel2: #18271c; --line: #254030; --text: #d8f5df; --muted: #7fa38a; --accent: #5df08a; --accent-ink: #04140a; }
+/* Same scrollbars as the home page. Setting scrollbar-width or scrollbar-color anywhere brings Chrome's own bar back. */
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-button { display: none; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { min-height: 44px; border: 3px solid transparent; border-radius: 99px; background: color-mix(in srgb, var(--muted) 50%, transparent) padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--muted); }
+::-webkit-scrollbar-thumb:active { background-color: var(--accent); }
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 50%, transparent) transparent; } }
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font: 15px/1.45 var(--sans); }
 button { font: inherit; }
@@ -81,7 +94,7 @@ svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; s
 /* ---- Buttons shared by the launcher, the error panel and the sign-in dialog ---- */
 .lx-btn, #loading-error-leave, .session button {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px;
-  border: 0; border-radius: 10px; background: var(--text); color: var(--bg); font-weight: 600; cursor: pointer;
+  border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-weight: 600; cursor: pointer;
   transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s;
 }
 .lx-btn:hover:not(:disabled), #loading-error-leave:hover, .session button:hover:not(:disabled) {
@@ -112,6 +125,7 @@ svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; s
 .session input:focus { outline: 0; border-color: var(--muted); }
 .session input[aria-invalid="true"] { border-color: #ff6b6b; }
 .session .error { min-height: 1.2em; color: #ff8a8a; }
+[data-theme="paper"] .session .error { color: #b4432f; }
 .session .actions { display: flex; gap: 8px; justify-content: flex-end; }
 .session button.email { width: 100%; height: 44px; }
 .session .waiting { padding-left: 10px; border-left: 2px solid var(--line); color: var(--text); font-size: 14px; }
@@ -178,7 +192,7 @@ html:has(.launcher), body:has(.launcher) { height: auto; overflow: auto; }
 .lx-status:empty { display: none; }
 .lx-tiles {
   display: grid; grid-auto-flow: column; grid-auto-columns: clamp(132px, 13vw, 177px); gap: 20px;
-  padding: 4px 2px 8px; overflow-x: auto; list-style: none; scroll-snap-type: x proximity; scrollbar-width: thin;
+  padding: 4px 2px 8px; overflow-x: auto; list-style: none; scroll-snap-type: x proximity;
 }
 .lx-tiles.all { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); overflow: visible; }
 .lx-tiles li { min-width: 0; scroll-snap-align: start; }
@@ -189,6 +203,7 @@ html:has(.launcher), body:has(.launcher) { height: auto; overflow: auto; }
 .lx-tile img, .lx-ghost {
   display: block; width: 100%; aspect-ratio: 1; margin-bottom: 8px; border-radius: 14px; background: var(--panel2); object-fit: cover;
 }
+.lx-tile:focus-visible { outline-offset: 0; }
 .lx-tile img { transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s; }
 .lx-tile:hover img { transform: translateY(-3px); box-shadow: 0 16px 30px -18px rgba(0, 0, 0, 0.85); }
 .lx-name { overflow: hidden; font-size: 14px; font-weight: 600; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }

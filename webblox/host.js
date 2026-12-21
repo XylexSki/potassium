@@ -311,6 +311,9 @@ function gameRow(row, index) {
 
 function showLauncher() {
   document.getElementById("loading-overlay").hidden = true;
+  try {
+    document.documentElement.dataset.theme = localStorage.getItem("potassium.theme") || "default";
+  } catch {}
   const launcher = el("main", "launcher");
   launcher.innerHTML = `
     <header class="lx-top">
