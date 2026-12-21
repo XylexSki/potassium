@@ -53,7 +53,12 @@ const RELAY_NAME = RELAY_SERVER && RELAY_SERVER.replace(/^https?:\/\//, "");
 // with webblox/relay.js in front of WebClient.js. The engine's worker threads can't read
 // this page's storage, so the relay server goes in the path.
 const base64url = (text) => btoa(String.fromCharCode(...new TextEncoder().encode(text))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-const ENGINE_BASE = new URL(`engine-auto${RELAY_SERVER ? `~${base64url(`${RELAY_WS}/blox-relay`)}` : ""}`, ROOT).href;
+// ?route=direct (a test, kept in the link): only this device's own connection, no relay, while
+// Roblox requests still go through the relay server. Tells a refused relay from a refused game.
+const DIRECT_ONLY = new URL(location.href).searchParams.get("route") === "direct";
+const ENGINE_BASE = DIRECT_ONLY
+  ? new URL("engine", ROOT).href
+  : new URL(`engine-auto${RELAY_SERVER ? `~${base64url(`${RELAY_WS}/blox-relay`)}` : ""}`, ROOT).href;
 const JAR_KEY = "blox.cookies";
 const MANUAL_KEY = "blox.manual";
 // ?placeId=…&gameInstanceId=…: join that server of the place (roblox.com's
@@ -908,7 +913,11 @@ async function boot() {
   // The engine only joins experiences: without a place it logs "no startup
   // place id" and exits, so pick one here first.
   if (!placeId || !/^[1-9]\d{0,18}$/.test(placeId)) return showLauncher();
-  note(`Gameplay route: through ${RELAY_SERVER ? `your relay server (${RELAY_NAME})` : "Potassium's relay"}, then straight to Roblox if the relay doesn't connect.`);
+  note(
+    DIRECT_ONLY
+      ? `Gameplay route: straight to Roblox from this device only (route=direct test). Roblox requests go through ${RELAY_SERVER ? `your relay server (${RELAY_NAME})` : "Potassium's server"}.`
+      : `Gameplay route: through ${RELAY_SERVER ? `your relay server (${RELAY_NAME})` : "Potassium's relay"}, then straight to Roblox if the relay doesn't connect.`,
+  );
   say("Checking your Roblox session…");
   await ensureSession();
   say("Starting…");
