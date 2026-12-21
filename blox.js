@@ -170,8 +170,8 @@ export function createBloxHandler(paths) {
       if (relative === "epoxy.mjs") return (await serveFile(req, res, epoxy)) || notFound(res);
       if (HOST_FILES.has(relative)) return (await serveFile(req, res, resolve(host, relative))) || notFound(res);
       // engine-relay/ and engine-auto/ are the same engine with Potassium's gameplay relay
-      // (webblox/relay.js) in front of WebClient.js: always relayed, or relayed only when
-      // the direct connection fails. The Roblox page uses engine-auto/ unless the setting is on.
+      // (webblox/relay.js) in front of WebClient.js: always relayed, or relayed first and
+      // direct only when the relay fails. The Roblox page uses engine-auto/.
       const mode = /^engine-(relay|auto)\//.exec(relative)?.[1];
       if (!mode && !relative.startsWith("engine/")) return notFound(res);
       const enginePath = relative.slice(mode ? `engine-${mode}/`.length : "engine/".length);
