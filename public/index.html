@@ -858,7 +858,7 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
   <div class="rbl-help" id="rbl-help" hidden>
     <p><b>Sign in</b> opens Roblox’s sign-in page in a new Potassium tab. Enter your username, choose “Email me a one-time code”, and you’re set: every game you open after that uses this sign-in. If you pick a game first, it asks you then.</p>
     <p>If you get a puzzle check, its audio option tends to work best. For two-step verification, pick “More options”, then “Email”. You can also paste your <code>.ROBLOSECURITY</code> cookie on the game page instead; it stays in this browser and is only sent to Roblox, but anyone who gets it can use your account, so only do this on your own device.</p>
-    <p>Games open in a new tab, because Roblox’s engine needs a page of its own. If your network blocks Roblox’s game servers, the game page switches to Potassium’s relay by itself after a few seconds.</p>
+    <p>Games open in a new tab, because Roblox’s engine needs a page of its own. Gameplay goes through Potassium’s server first, so a network that blocks Roblox’s game servers doesn’t matter; the game page tries a direct connection only if that fails.</p>
     <p>Using an unofficial client may get a warning on your Roblox account.</p>
   </div>
   <p class="rb-status" id="rb-status" role="status"></p>
@@ -950,29 +950,6 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
           <output id="st-rbmem-val" for="st-rbmem"></output>
         </div>
       </div>
-      <div class="st-row">
-        <div><b>Route gameplay through Potassium <span class="st-tag">Experimental</span></b><p>Always sends Roblox game traffic through Potassium’s server (or the relay server below, if set). With this off, games connect straight to Roblox and switch to the relay by themselves when that doesn’t connect within a few seconds. Expect more lag through the server. It needs Potassium running on its own server. Takes effect the next time you join a game.</p></div>
-        <button type="button" class="st-switch" id="sw-rbrelay" role="switch" aria-checked="false" aria-label="Route Roblox gameplay through Potassium"><i></i></button>
-      </div>
-      <p class="st-msg" id="st-rbrelay-msg" role="status"></p>
-      <div class="st-row st-stack">
-        <div><b>Relay server <span class="st-tag">Experimental</span></b><p>Another Potassium server to relay gameplay through, for when Roblox’s game servers don’t answer this one. Run Potassium on a computer whose network reaches Roblox (a home computer, say), give it an https address (for example with Cloudflare Tunnel), and start it there with <code>BLOX_RELAY_ORIGINS=<span id="st-origin"></span></code>. Leave this empty to use this site’s own relay. Takes effect the next time you join a game.</p></div>
-        <div class="st-wisp">
-          <input type="text" id="st-rbrelaysrv" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="https://relay.example.com" aria-label="Roblox relay server address">
-          <button type="button" class="btn ghost" id="st-rbrelaysrv-test">Test</button>
-          <button type="button" class="btn ghost" id="st-rbrelaysrv-save">Save</button>
-        </div>
-      </div>
-      <p class="st-msg" id="st-rbrelaysrv-msg" role="status"></p>
-      <div class="st-row st-stack">
-        <div><b>Roblox Wisp server</b><p>Roblox’s sign-in, search and join requests go through this server. Leave it empty to use Potassium’s own server.</p></div>
-        <div class="st-wisp">
-          <input type="text" id="st-rbwisp" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="Roblox Wisp server URL">
-          <button type="button" class="btn ghost" id="st-rbwisp-test">Test</button>
-          <button type="button" class="btn ghost" id="st-rbwisp-save">Save</button>
-        </div>
-      </div>
-      <p class="st-msg" id="st-rbwisp-msg" role="status"></p>
       <div class="st-row">
         <div><b>Sign out of Roblox</b><p>Removes your Roblox sign-in from this browser, including one made in the Browser tab.</p></div>
         <button type="button" class="btn ghost" id="st-rbout">Sign out</button>
@@ -2065,94 +2042,6 @@ uaCustom.addEventListener('input',function(){
 });
 uaShow();
 /* ---- Settings > Roblox ---- */
-var relaySw=document.getElementById('sw-rbrelay');
-relaySw.setAttribute('aria-checked',store('potassium.robloxRelay')==='1'?'true':'false');
-relaySw.addEventListener('click',function(){
-  var on=relaySw.getAttribute('aria-checked')!=='true';
-  relaySw.setAttribute('aria-checked',on?'true':'false');
-  store('potassium.robloxRelay',on?'1':null);
-  relayCheck();
-});
-/* ask the relay (this server's, or the relay server below) whether it can relay gameplay */
-var relayMsg=document.getElementById('st-rbrelay-msg');
-function relayStatus(server){
-  return fetch(server?server.replace(/^wss:/,'https:')+'/status':'/blox-relay/status',{cache:'no-store'}).then(function(r){return r.ok?r.json():null;});
-}
-function relayVerdict(s){
-  if(!s)return['none','That server doesn’t have the gameplay relay. Update Potassium on it.'];
-  if(!s.library)return['none','The relay’s WebTransport library didn’t install on that server, so gameplay can’t be relayed there.'];
-  if(!s.udp)return['none','That server can’t send UDP traffic, which the connection to Roblox’s game servers needs.'];
-  if(s.quic===false)return['none','That server’s host blocks QUIC traffic (UDP port 443), which the connection to Roblox’s game servers needs.'];
-  if(s.highPortUdp===false)return['none','That server’s host blocks UDP to high ports, where Roblox’s game servers listen.'];
-  return['ok','The relay is ready to relay gameplay.'];
-}
-function relayCheck(){
-  if(relaySw.getAttribute('aria-checked')!=='true'){relayMsg.className='st-msg';relayMsg.textContent='';return;}
-  var server=store('potassium.robloxRelayServer');
-  if(!server&&!/^https?:$/.test(location.protocol)){relayMsg.className='st-msg none';relayMsg.textContent='This needs Potassium running on its own server, or a relay server below.';return;}
-  relayMsg.className='st-msg none';relayMsg.textContent='Checking the relay…';
-  relayStatus(server).then(function(s){var v=relayVerdict(s);relayMsg.className='st-msg '+v[0];relayMsg.textContent=v[1];})
-    .catch(function(){relayMsg.className='st-msg none';relayMsg.textContent='Couldn’t reach the relay’s server.';});
-}
-/* the relay server: another Potassium's /blox-relay, kept as a wss:// address */
-var srvIn=document.getElementById('st-rbrelaysrv'),srvMsg=document.getElementById('st-rbrelaysrv-msg');
-document.getElementById('st-origin').textContent=location.origin;
-srvIn.value=(store('potassium.robloxRelayServer')||'').replace(/^wss:/,'https:').replace(/\/blox-relay$/,'');
-function srvSay(kind,t){srvMsg.className='st-msg '+kind;srvMsg.textContent=t;}
-function relayServerOf(v){
-  try{
-    var u=new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(v)?v:'https://'+v);
-    if(u.protocol==='https:')u.protocol='wss:';
-    if(u.protocol!=='wss:'||u.username||u.password)return null;
-    if(u.pathname==='/')u.pathname='/blox-relay';
-    u.search='';u.hash='';
-    return u.href;
-  }catch(e){return null;}
-}
-document.getElementById('st-rbrelaysrv-save').addEventListener('click',function(){
-  var v=srvIn.value.trim();
-  if(!v){store('potassium.robloxRelayServer',null);srvSay('none','Games will use this site’s own relay.');relayCheck();return;}
-  var server=relayServerOf(v);
-  if(!server){srvSay('none','Enter the server’s https:// address.');return;}
-  store('potassium.robloxRelayServer',server);srvSay('ok','Saved. Games use this relay from the next join.');relayCheck();
-});
-/* Test: the status (can it reach Roblox?) and a WebSocket (does it let this site in?) */
-document.getElementById('st-rbrelaysrv-test').addEventListener('click',function(){
-  var server=relayServerOf(srvIn.value.trim());
-  if(!server){srvSay('none','Enter the server’s https:// address.');return;}
-  srvSay('none','Checking…');
-  relayStatus(server).then(function(s){
-    var v=relayVerdict(s);
-    if(v[0]!=='ok')return srvSay(v[0],v[1]);
-    var done=false,ws;
-    function end(ok){
-      if(done)return;done=true;try{ws.close();}catch(e){}
-      srvSay(ok?'ok':'none',ok?'Connected. That server is ready to relay gameplay for this site.':'That server didn’t let this site use its relay. Start it with BLOX_RELAY_ORIGINS='+location.origin+'.');
-    }
-    try{ws=new WebSocket(server);}catch(e){return end(false);}
-    ws.onopen=function(){end(true);};ws.onerror=function(){end(false);};setTimeout(function(){end(false);},6000);
-  }).catch(function(){srvSay('none','Couldn’t reach that server from this network. Check the address, and that the server is running.');});
-});
-relayCheck();
-var rbIn=document.getElementById('st-rbwisp'),rbMsg=document.getElementById('st-rbwisp-msg');
-rbIn.value=store('blox.wisp')||'';
-rbIn.placeholder=window.__defaultWisp();
-function rbSay(kind,t){rbMsg.className='st-msg '+kind;rbMsg.textContent=t;}
-document.getElementById('st-rbwisp-save').addEventListener('click',function(){
-  var v=rbIn.value.trim();
-  if(!v){store('blox.wisp',null);rbSay('none','Roblox will use Potassium’s own server.');return;}
-  if(!valid(v)){rbSay('none','Enter a full address that starts with ws:// or wss://');return;}
-  store('blox.wisp',v);rbSay('ok','Saved. Roblox will use this server the next time it opens.');
-});
-document.getElementById('st-rbwisp-test').addEventListener('click',function(){
-  var v=rbIn.value.trim()||window.__defaultWisp();
-  if(!valid(v)){rbSay('none','Enter a full address that starts with ws:// or wss://');return;}
-  rbSay('none','Connecting…');
-  var done=false,ws;
-  function end(ok){if(done)return;done=true;try{ws.close();}catch(e){}rbSay(ok?'ok':'none',ok?'Connected.':'Couldn’t connect to that server.');}
-  try{ws=new WebSocket(v);}catch(e){end(false);return;}
-  ws.onopen=function(){end(true);};ws.onerror=function(){end(false);};setTimeout(function(){end(false);},5000);
-});
 /* sign out: the Roblox page's own cookie jar, and the Browser tab's (Scramjet) cookie jar */
 var outMsg=document.getElementById('st-rbout-msg');
 function dropBrowserSession(){
@@ -2250,10 +2139,8 @@ function open(search){
      its own storage, which the Roblox page, a tab of its own, can't read */
   var q=new URLSearchParams(search||'');
   try{
-    q.set('relay',localStorage.getItem('potassium.robloxRelay')||'');
-    q.set('relayServer',localStorage.getItem('potassium.robloxRelayServer')||'');
-    var mem=localStorage.getItem('potassium.robloxMemory'),wisp=localStorage.getItem('blox.wisp');
-    if(mem)q.set('mem',mem);if(wisp)q.set('wisp',wisp);
+    var mem=localStorage.getItem('potassium.robloxMemory');
+    if(mem)q.set('mem',mem);
   }catch(e){}
   newTab('/blox/?'+q);
 }

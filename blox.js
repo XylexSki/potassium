@@ -92,17 +92,7 @@ export function createBloxHandler(paths) {
     return true;
   }
 
-  // A wss:// address without a user name or password, or null.
-  function relayServer(encoded) {
-    try {
-      const url = new URL(Buffer.from(encoded, "base64url").toString("utf8"));
-      return url.protocol === "wss:" && !url.username && !url.password ? url.href : null;
-    } catch {
-      return null;
-    }
-  }
-
-  async function serveWithRelay(req, res, path, mode, server) {
+  async function serveWithRelay(req, res, path, mode) {
     const [info, relayInfo] = await Promise.all([fileInfo(path), fileInfo(resolve(host, "relay.js"))]);
     if (!info || !relayInfo) return false;
     const mtime = Math.max(info.mtimeMs, relayInfo.mtimeMs);
@@ -118,7 +108,6 @@ export function createBloxHandler(paths) {
     }
     const body = Buffer.concat([
       Buffer.from(`globalThis.__potassiumRelayMode = ${JSON.stringify(mode)};\n`),
-      Buffer.from(server ? `globalThis.__potassiumRelayServer = ${JSON.stringify(server)};\n` : ""),
       await readFile(resolve(host, "relay.js")),
       Buffer.from("\n;\n"),
       await readFile(path),
@@ -183,15 +172,10 @@ export function createBloxHandler(paths) {
       // engine-relay/ and engine-auto/ are the same engine with Potassium's gameplay relay
       // (webblox/relay.js) in front of WebClient.js: always relayed, or relayed only when
       // the direct connection fails. The Roblox page uses engine-auto/ unless the setting is on.
-      // engine-<mode>~<relay>/ also names another relay server (Settings > Roblox), as the
-      // base64url of its wss:// address: the engine's worker threads can't read the page's storage.
-      const match = /^engine-(relay|auto)(?:~([A-Za-z0-9_-]{1,700}))?\//.exec(relative);
-      const mode = match?.[1];
-      const server = match?.[2] ? relayServer(match[2]) : null;
-      if (match?.[2] && !server) return notFound(res);
+      const mode = /^engine-(relay|auto)\//.exec(relative)?.[1];
       if (!mode && !relative.startsWith("engine/")) return notFound(res);
-      const enginePath = relative.slice(match ? match[0].length : "engine/".length);
-      if (mode && enginePath === "WebClient.js") return (await serveWithRelay(req, res, resolve(engine, "WebClient.js"), mode, server)) || notFound(res);
+      const enginePath = relative.slice(mode ? `engine-${mode}/`.length : "engine/".length);
+      if (mode && enginePath === "WebClient.js") return (await serveWithRelay(req, res, resolve(engine, "WebClient.js"), mode)) || notFound(res);
       if (!ENGINE_PATH.test(enginePath) || enginePath.split("/").some((part) => part === "." || part === "..")) return notFound(res);
       const path = resolve(engine, normalize(enginePath));
       if (!path.startsWith(`${engine}${sep}`)) return notFound(res);

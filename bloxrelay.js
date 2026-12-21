@@ -35,20 +35,6 @@ const TEST_HOSTS = new Set(
     .filter(Boolean),
 );
 const MAX_SESSIONS = Number(process.env.BLOX_RELAY_MAX_SESSIONS) || 40;
-// Other Potassium sites whose Roblox pages may use this relay (Settings > Roblox > Relay
-// server), as comma-separated origins such as https://potassium.example.com.
-const OTHER_ORIGINS = new Set(
-  String(process.env.BLOX_RELAY_ORIGINS || "")
-    .split(",")
-    .map((o) => {
-      try {
-        return new URL(o.trim()).origin;
-      } catch {
-        return null;
-      }
-    })
-    .filter(Boolean),
-);
 const MAX_FRAME = 1 << 20;
 const DATAGRAM_DROP_AT = 512 * 1024; // queued bytes on the WebSocket before datagrams are dropped
 const STREAM_PAUSE_AT = 4 * 1024 * 1024; // queued bytes before stream reading waits
@@ -109,12 +95,13 @@ function whyNot(host, ms, error) {
 // After a silent handshake: does the game server's address answer a bare QUIC probe,
 // and does QUIC reach anything at all from here? Tells a blocked host from a refused ticket.
 async function probeReport(address, port) {
-  const [game, any, high] = await Promise.all([
+  const [game, any, high, egress] = await Promise.all([
     udpAnswers(quicProbe(), port, address),
     quicGetsOut(),
     highPortGetsOut(),
+    egressAddresses(),
   ]);
-  return ` QUIC test: the game server's address (${address}:${port}) ${game ? "answered" : "didn't answer"}; ${QUIC_SITES.join(" or ")} ${any ? "answered" : "didn't answer"}; UDP to a high port (${HIGH_PORT.host}:${HIGH_PORT.port}) ${high ? "answered" : "didn't answer"}.`;
+  return ` QUIC test: the game server's address (${address}:${port}) ${game ? "answered" : "didn't answer"}; ${QUIC_SITES.join(" or ")} ${any ? "answered" : "didn't answer"}; UDP to a high port (${HIGH_PORT.host}:${HIGH_PORT.port}) ${high ? "answered" : "didn't answer"}.${describeEgress(egress)}`;
 }
 
 function frame(type, id, payload) {
@@ -346,23 +333,24 @@ function relaySession(ws) {
   }, 15000);
 }
 
-// Sends one UDP packet and reports whether anything comes back within 3 s.
-function udpAnswers(packet, port, host) {
+// The first answer to a UDP packet, or null after 3 s.
+function udpAsk(packet, port, host) {
   return new Promise((resolve) => {
     const socket = createSocket("udp4");
-    const finish = (ok) => {
+    const finish = (answer) => {
       clearTimeout(timer);
       try {
         socket.close();
       } catch {}
-      resolve(ok);
+      resolve(answer);
     };
-    const timer = setTimeout(() => finish(false), 3000);
-    socket.on("error", () => finish(false));
-    socket.on("message", () => finish(true));
-    socket.send(packet, port, host, (error) => error && finish(false));
+    const timer = setTimeout(() => finish(null), 3000);
+    socket.on("error", () => finish(null));
+    socket.on("message", (message) => finish(message));
+    socket.send(packet, port, host, (error) => error && finish(null));
   });
 }
+const udpAnswers = (packet, port, host) => udpAsk(packet, port, host).then(Boolean);
 
 // a DNS query for roblox.com (A record)
 const DNS_QUERY = Buffer.concat([
@@ -386,10 +374,56 @@ async function quicGetsOut() {
 // while DNS (53) and QUIC (443) still get out. Any STUN server answers a binding request
 // (RFC 5389), and Google's listens on 19302.
 const HIGH_PORT = { host: "stun.l.google.com", port: 19302 };
+const stunRequest = () => Buffer.concat([Buffer.from([0, 1, 0, 0, 0x21, 0x12, 0xa4, 0x42]), randomBytes(12)]);
 function highPortGetsOut() {
-  const request = Buffer.concat([Buffer.from([0, 1, 0, 0, 0x21, 0x12, 0xa4, 0x42]), randomBytes(12)]);
-  return lookup(HIGH_PORT.host, { family: 4 }).then(({ address }) => udpAnswers(request, HIGH_PORT.port, address), () => false);
+  return lookup(HIGH_PORT.host, { family: 4 }).then(({ address }) => udpAnswers(stunRequest(), HIGH_PORT.port, address), () => false);
 }
+
+// The IPv4 address a STUN server saw (XOR-MAPPED-ADDRESS, RFC 5389 15.2) in its answer to
+// request, or null.
+export function stunMappedAddress(answer, request) {
+  if (!answer || answer.length < 20 || answer.readUInt16BE(0) !== 0x0101 || !answer.subarray(4, 20).equals(request.subarray(4, 20))) return null;
+  for (let at = 20; at + 4 <= answer.length; ) {
+    const type = answer.readUInt16BE(at);
+    const length = answer.readUInt16BE(at + 2);
+    const value = answer.subarray(at + 4, at + 4 + length);
+    if (type === 0x0020 && length >= 8 && value[1] === 1) return [...value.subarray(4, 8)].map((b, i) => b ^ request[4 + i]).join(".");
+    at += 4 + length + ((4 - (length % 4)) % 4);
+  }
+  return null;
+}
+
+// Which public addresses this server's traffic leaves from: by TCP, as the join request
+// does over Wisp, and by UDP, as the relay's game connection does. Roblox may only let a
+// game connection in from the address that asked to join, so they should match.
+// Shared hosting (Render's default outbound ranges) can use more than one.
+const STUN_SITES = [["stun.l.google.com", 19302], ["stun.cloudflare.com", 3478]];
+const TCP_SITES = [
+  ["https://cloudflare.com/cdn-cgi/trace", (text) => /^ip=(.+)$/m.exec(text)?.[1]],
+  ["https://api.ipify.org/", (text) => text.trim()],
+];
+export async function egressAddresses() {
+  const udp = STUN_SITES.map(async ([host, port]) => {
+    const request = stunRequest();
+    try {
+      const { address } = await lookup(host, { family: 4 });
+      return stunMappedAddress(await udpAsk(request, port, address), request);
+    } catch {
+      return null;
+    }
+  });
+  const tcp = TCP_SITES.map(([url, pick]) =>
+    fetch(url, { signal: AbortSignal.timeout(4000) })
+      .then((res) => res.text())
+      .then((text) => (/^[\d.:a-f]{3,45}$/i.test(pick(text) ?? "") ? pick(text) : null), () => null),
+  );
+  const unique = async (list) => [...new Set((await Promise.all(list)).filter(Boolean))];
+  return { tcp: await unique(tcp), udp: await unique(udp) };
+}
+const describeEgress = ({ tcp, udp }) =>
+  ` This server's addresses: TCP ${tcp.join(", ") || "unknown"}; UDP ${udp.join(", ") || "unknown"}${
+    tcp.length && udp.length && (tcp.length > 1 || udp.length > 1 || tcp[0] !== udp[0]) ? " (they differ)" : ""
+  }.`;
 
 // The same question asked through the WebTransport library: cloudflare.com speaks HTTP/3 but not
 // WebTransport, so the session fails either way, but well before the 8 s handshake timeout
@@ -435,17 +469,17 @@ let statusCache = null;
 export async function handleRelayStatus(req, res, next) {
   if (req.path !== `${RELAY_PATH}/status`) return next();
   if (!statusCache || Date.now() - statusCache.at > 60000) {
-    const [lib, udp, quic, libraryQuic, highPortUdp] = await Promise.all([
+    const [lib, udp, quic, libraryQuic, highPortUdp, egress] = await Promise.all([
       loadLibrary().then(() => true, () => false),
       udpAnswers(DNS_QUERY, 53, "1.1.1.1"),
       quicGetsOut(),
       libraryGetsAnswers(),
       highPortGetsOut(),
+      egressAddresses(),
     ]);
-    statusCache = { at: Date.now(), body: { library: lib, udp, quic, libraryQuic, highPortUdp } };
+    statusCache = { at: Date.now(), body: { library: lib, udp, quic, libraryQuic, highPortUdp, egress } };
   }
-  // Read from other sites' Settings too, when this server is their relay; it holds nothing private.
-  res.set({ "cache-control": "no-store", "access-control-allow-origin": "*" }).json(statusCache.body);
+  res.set("cache-control", "no-store").json(statusCache.body);
 }
 
 export function createRelay() {
@@ -455,13 +489,12 @@ export function createRelay() {
   return function handleRelayUpgrade(req, socket, head) {
     const path = (req.url || "").split("?")[0];
     if (path !== RELAY_PATH) return false;
-    // Only pages from this site, or from those in BLOX_RELAY_ORIGINS, may open the relay.
+    // Only pages from this site may open the relay.
     const origin = req.headers.origin;
     const host = req.headers.host;
     if (origin) {
       try {
-        const from = new URL(origin);
-        if (from.host !== host && !OTHER_ORIGINS.has(from.origin)) {
+        if (new URL(origin).host !== host) {
           socket.destroy();
           return true;
         }

@@ -3,9 +3,9 @@
    blox.js serves it in front of WebClient.js, and it runs in the page and in the
    engine's worker threads. It covers what the engine uses: ready/closed/close,
    datagrams, send streams and incoming streams. Two modes, set by blox.js:
-   "relay" (Settings > Roblox > "Route gameplay through Potassium" on): always relay.
-   "auto" (the default): connect straight to Roblox, and relay only when that
-   doesn't connect within FALLBACK_MS, as on networks that block Roblox's game servers. */
+   "relay": always relay.
+   "auto" (what the Roblox page uses): relay first, and connect straight to Roblox
+   only when the relay can't connect. */
 (function () {
   "use strict";
   if (globalThis.__potassiumRelay) return;
@@ -13,15 +13,12 @@
 
   var MODE = globalThis.__potassiumRelayMode === "auto" ? "auto" : "relay";
   var Native = typeof globalThis.WebTransport === "function" ? globalThis.WebTransport : null;
-  var FALLBACK_MS = 4000;
   var T = { DATAGRAM: 1, OPEN: 2, DATA: 3, FIN: 4, RESET: 5, INCOMING: 6, STOP: 7 };
   var CHUNK = 65536;
   var PAUSE_AT = 4 * 1024 * 1024;
   // origin works in the page and in workers (including ones started from a blob: URL)
   var ORIGIN = globalThis.origin && globalThis.origin !== "null" ? globalThis.origin : globalThis.location.origin;
-  // Settings > Roblox > Relay server names another one (blox.js puts it in front of this file).
-  var OTHER_SERVER = typeof globalThis.__potassiumRelayServer === "string" ? globalThis.__potassiumRelayServer : null;
-  var RELAY_URL = OTHER_SERVER || ORIGIN.replace(/^http/, "ws") + "/blox-relay";
+  var RELAY_URL = ORIGIN.replace(/^http/, "ws") + "/blox-relay";
 
   function relayError(message, source, code) {
     var e = new Error(message);
@@ -233,55 +230,51 @@
     ws.onerror = function () {};
     ws.onclose = function () {
       if (state === "closed") return;
-      var text = state !== "connecting" ? "The gameplay relay disconnected"
-        : OTHER_SERVER ? "Couldn't reach the relay server " + OTHER_SERVER + ", or it doesn't let this site in (BLOX_RELAY_ORIGINS)"
-        : "Couldn't reach Potassium's gameplay relay";
+      var text = state === "connecting" ? "Couldn't reach Potassium's gameplay relay" : "The gameplay relay disconnected";
       tell(text);
       end(null, relayError(text));
     };
   }
 
-  // Tries the browser's own WebTransport first and switches to the relay when it fails or
-  // stays silent. The engine reads datagrams and streams only once ready resolves, by
-  // which time they belong to whichever connection won.
+  // Relays first: the join went out from this site's server (over Wisp), and Roblox seems to
+  // let only a few addresses use one join's ticket (the engine has EarlyPacketMaxIpsPerToken),
+  // so trying this device's own connection first could lock the relay out. That connection is
+  // tried only when the relay can't connect. The engine reads datagrams and streams only once
+  // ready resolves, by which time they belong to whichever connection won.
   function AutoWebTransport(url, options) {
-    var self = this, current = null, settled = false, timer;
+    var self = this, current = null, closing = false;
     var readyRes, readyRej, closedRes, closedRej;
     this.ready = new Promise(function (a, b) { readyRes = a; readyRej = b; });
     this.closed = new Promise(function (a, b) { closedRes = a; closedRej = b; });
     this.ready.catch(function () {});
     this.closed.catch(function () {});
-    var direct = new Native(url, options); // a bad URL throws here, as the engine expects
-    direct.closed.catch(function () {});
     function use(t) {
       current = t;
       ["datagrams", "incomingUnidirectionalStreams", "incomingBidirectionalStreams", "reliability", "congestionControl"].forEach(function (k) { self[k] = t[k]; });
+    }
+    function won(t) {
       t.closed.then(closedRes, closedRej);
-    }
-    var started = Date.now();
-    // Silence points at a network that drops game traffic; a quick refusal means the traffic got
-    // through and the game server (or something on the way) turned it down.
-    function fallBack(error) {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      try { direct.close(); } catch (e) {}
-      var after = " (after " + ((Date.now() - started) / 1000).toFixed(1) + " s)";
-      tell(error
-        ? "This device's direct connection to Roblox's game server was turned down" + after + ": " + String((error && error.message) || error).replace(/\.$/, "") + ". Gameplay goes through Potassium's relay instead."
-        : "Roblox's game server didn't answer this device" + after + ", so gameplay goes through Potassium's relay.");
-      var relay = new RelayWebTransport(url, options);
-      use(relay);
-      relay.ready.then(readyRes, readyRej);
-    }
-    timer = setTimeout(function () { fallBack(null); }, FALLBACK_MS);
-    direct.ready.then(function () {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      use(direct);
       readyRes();
-    }, function (error) { fallBack(error || "no reason given"); });
+    }
+    function lost(error) {
+      readyRej(error);
+      if (closing) closedRes({ closeCode: 0, reason: "" });
+      else closedRej(error);
+    }
+    var relay = new RelayWebTransport(url, options); // a bad URL throws here, as the engine expects
+    use(relay);
+    relay.ready.then(function () { won(relay); }, function (error) {
+      if (closing) return lost(error);
+      tell("couldn't connect, so this device tries Roblox's game server directly.");
+      var direct, started = Date.now();
+      try { direct = new Native(url, options); } catch (e) { return lost(error); }
+      direct.closed.catch(function () {});
+      use(direct);
+      direct.ready.then(function () { won(direct); }, function (e) {
+        tell("this device's direct try didn't connect either (after " + ((Date.now() - started) / 1000).toFixed(1) + " s): " + String((e && e.message) || e || "no reason given").replace(/\.$/, "") + ".");
+        lost(e || error);
+      });
+    });
     this.createUnidirectionalStream = function () {
       return self.ready.then(function () { return current.createUnidirectionalStream(); });
     };
@@ -292,15 +285,11 @@
       return current && current.getStats ? current.getStats() : Promise.resolve({});
     };
     this.close = function (info) {
-      if (current) return current.close(info);
-      settled = true;
-      clearTimeout(timer);
-      try { direct.close(info); } catch (e) {}
-      readyRej(relayError("The connection closed before it was ready"));
-      closedRes({ closeCode: (info && Number(info.closeCode) >>> 0) || 0, reason: String((info && info.reason) || "") });
+      closing = true;
+      return current.close(info);
     };
   }
 
   globalThis.WebTransport = MODE === "auto" && Native ? AutoWebTransport : RelayWebTransport;
-  if (globalThis.document) console.log("[Potassium] Roblox gameplay: " + (MODE === "auto" ? "direct, with Potassium's relay as a fallback" : "through Potassium's relay"));
+  if (globalThis.document) console.log("[Potassium] Roblox gameplay: " + (MODE === "auto" ? "through Potassium's relay, then direct if that doesn't connect" : "through Potassium's relay"));
 })();
