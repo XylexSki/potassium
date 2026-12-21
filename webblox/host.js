@@ -33,19 +33,21 @@ const ROOT = new URL("./", import.meta.url);
   history.replaceState(history.state, "", url);
 })();
 // Potassium: Settings > Roblox > Relay server, another server with /wisp/ and /blox-relay
-// (home-relay.mjs on a computer at home, or another Potassium site), as its https:// origin
-// (http:// only on this computer). Roblox requests and gameplay then both go through it, so
-// Roblox sees that server's connection. Unset, this site's own server does both.
+// (home-relay.mjs on a computer at home, or another Potassium site), as its https:// address
+// (http:// only on this computer), or this site's /relay-via/<host> when only this site gets
+// through. Roblox requests and gameplay then both go through it, so Roblox sees that server's
+// connection. Unset, this site's own server does both.
 const RELAY_SERVER = (() => {
   try {
     const url = new URL(localStorage.getItem("potassium.robloxRelayServer"));
     const local = url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname);
-    return url.protocol === "https:" || local ? url.origin : null;
+    return url.protocol === "https:" || local ? url.origin + url.pathname.replace(/\/+$/, "") : null;
   } catch {
     return null;
   }
 })();
 const RELAY_WS = RELAY_SERVER && RELAY_SERVER.replace(/^http/, "ws");
+const RELAY_NAME = RELAY_SERVER && RELAY_SERVER.replace(/^https?:\/\//, "");
 // Game-server traffic goes through the relay first (the relay server's, else this site's
 // /blox-relay) and straight to Roblox when that doesn't connect: engine-auto/ is the engine
 // with webblox/relay.js in front of WebClient.js. The engine's worker threads can't read
@@ -128,7 +130,7 @@ function note(text) {
   p.textContent = text;
   document.getElementById("loading-error-leave").before(p);
 }
-new BroadcastChannel("potassium-relay").onmessage = (event) => note(`${RELAY_SERVER ? `Relay server (${new URL(RELAY_SERVER).host})` : "Potassium's relay"}: ${event.data}`);
+new BroadcastChannel("potassium-relay").onmessage = (event) => note(`${RELAY_SERVER ? `Relay server (${RELAY_NAME})` : "Potassium's relay"}: ${event.data}`);
 
 // ---- Wisp transport ---------------------------------------------------------
 
@@ -906,7 +908,7 @@ async function boot() {
   // The engine only joins experiences: without a place it logs "no startup
   // place id" and exits, so pick one here first.
   if (!placeId || !/^[1-9]\d{0,18}$/.test(placeId)) return showLauncher();
-  note(`Gameplay route: through ${RELAY_SERVER ? `your relay server (${new URL(RELAY_SERVER).host})` : "Potassium's relay"}, then straight to Roblox if the relay doesn't connect.`);
+  note(`Gameplay route: through ${RELAY_SERVER ? `your relay server (${RELAY_NAME})` : "Potassium's relay"}, then straight to Roblox if the relay doesn't connect.`);
   say("Checking your Roblox session…");
   await ensureSession();
   say("Starting…");

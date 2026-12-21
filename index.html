@@ -944,7 +944,7 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
     </div>
     <div class="st-panel" id="st-roblox" role="tabpanel" hidden>
       <div class="st-row st-stack">
-        <div><b>Relay server <span class="st-tag">Experimental</span></b><p>Where Roblox sign-in, joining and gameplay go through. Leave it empty to use the site you’re on. Roblox’s game servers ignore some hosts (Render’s, for one), so you can use a computer at home instead: install <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js</a>, download Potassium from GitHub, run <code>npm install</code> and then <code>npm run home</code> in its folder, and paste the https address it prints here. Another Potassium site, or a domain you own, works too. Takes effect the next time you join a game.</p></div>
+        <div><b>Relay server <span class="st-tag">Experimental</span></b><p>Where Roblox sign-in, joining and gameplay go through. Leave it empty to use the site you’re on. Roblox’s game servers ignore some hosts (Render’s, for one), so you can use a computer at home instead: install <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js</a>, download Potassium from GitHub, run <code>npm install</code> and then <code>npm run home</code> in its folder, and paste the https address it prints here. Another Potassium site, or a domain you own, works too. If this network blocks that address, Save sends it through this site instead. Takes effect the next time you join a game.</p></div>
         <div class="st-wisp">
           <input type="text" id="st-rbrelay" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="https://relay.example.com" aria-label="Roblox relay server address">
           <button type="button" class="btn ghost" id="st-rbrelay-test">Test</button>
@@ -2113,30 +2113,54 @@ function relayServerOf(v){
     return (u.protocol==='https:'||local)&&!u.username&&!u.password?u.origin:null;
   }catch(e){return null;}
 }
-document.getElementById('st-rbrelay-save').addEventListener('click',function(){
-  var v=rsIn.value.trim();
-  if(!v){store('potassium.robloxRelayServer',null);rsSay('none','Games use this site’s own server.');return;}
-  var server=relayServerOf(v);
-  if(!server){rsSay('none','Enter the server’s https:// address.');return;}
-  rsIn.value=server;store('potassium.robloxRelayServer',server);rsSay('ok','Saved. Games go through '+server+' from the next join.');
-});
-/* Test: its status (can it reach Roblox's game servers?), then a WebSocket to its relay */
+/* Can this device reach it: straight, or else through this site's server (/relay-via/<host>), for
+   networks that block the relay's own address? Its status, then a WebSocket to its relay. */
+function viaBase(server){return location.origin+'/relay-via/'+new URL(server).host;}
+function statusOf(base){
+  return fetch(base+'/blox-relay/status',{cache:'no-store'}).then(function(r){
+    if(r.status===502)throw new Error('unreachable');
+    return r.ok?r.json().catch(function(){return null;}):null;
+  });
+}
+function relayOpens(base){
+  return new Promise(function(res){
+    var done=false,ws;
+    function end(ok){if(done)return;done=true;try{ws.close();}catch(e){}res(ok);}
+    try{ws=new WebSocket(base.replace(/^http/,'ws')+'/blox-relay');}catch(e){return end(false);}
+    ws.onopen=function(){end(true);};ws.onerror=function(){end(false);};setTimeout(function(){end(false);},8000);
+  });
+}
+function relayRoute(server){
+  return statusOf(server).then(function(s){return{via:false,status:s};},function(){
+    if(!/^https?:$/.test(location.protocol))throw new Error('unreachable');
+    return statusOf(viaBase(server)).then(function(s){return{via:true,status:s};});
+  }).then(function(r){
+    if(!r.status)return['none','That address isn’t a Potassium relay. Check it, and update Potassium on that server.',r.via];
+    if(!r.status.library)return['none','The relay’s WebTransport library didn’t install there. Run npm install again on that computer.',r.via];
+    if(!r.status.udp||r.status.quic===false||r.status.highPortUdp===false)return['none','That server’s network blocks the UDP traffic Roblox’s game servers need.',r.via];
+    return relayOpens(r.via?viaBase(server):server).then(function(ok){
+      return ok?['ok',r.via?'It works through this site (this network blocks its own address).':'It works from here.',r.via]
+               :['none','Its status answered but its relay didn’t. Update Potassium on that server.',r.via];
+    });
+  },function(){return['none','Couldn’t reach that server, even through this site. Check the address and that it’s still running.',false];});
+}
 document.getElementById('st-rbrelay-test').addEventListener('click',function(){
   var server=relayServerOf(rsIn.value.trim());
   if(!server){rsSay('none','Enter the server’s https:// address.');return;}
   rsSay('none','Checking…');
-  fetch(server+'/blox-relay/status',{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(s){
-    if(!s)return rsSay('none','That address isn’t a Potassium relay. Check it, and update Potassium on that server.');
-    if(!s.library)return rsSay('none','The relay’s WebTransport library didn’t install there. Run npm install again on that computer.');
-    if(!s.udp||s.quic===false||s.highPortUdp===false)return rsSay('none','That server’s network blocks the UDP traffic Roblox’s game servers need.');
-    var done=false,ws;
-    function end(ok){
-      if(done)return;done=true;try{ws.close();}catch(e){}
-      rsSay(ok?'ok':'none',ok?'It works from here. Press Save to use it.':'Its status answered but its relay didn’t. Update Potassium on that server.');
-    }
-    try{ws=new WebSocket(server.replace(/^http/,'ws')+'/blox-relay');}catch(e){return end(false);}
-    ws.onopen=function(){end(true);};ws.onerror=function(){end(false);};setTimeout(function(){end(false);},8000);
-  }).catch(function(){rsSay('none','Couldn’t reach that server from this network. Check the address and that it’s running. If it is, this network may block that address: a domain you own, or another tunnel (TUNNEL=localhost.run or TUNNEL=pinggy), may get through.');});
+  relayRoute(server).then(function(v){rsSay(v[0],v[1]+(v[0]==='ok'?' Press Save to use it.':''));});
+});
+/* Save remembers the route that works from here: straight, or through this site */
+document.getElementById('st-rbrelay-save').addEventListener('click',function(){
+  var v=rsIn.value.trim();
+  if(!v){store('potassium.robloxRelayServer',null);store('potassium.robloxRelayVia',null);rsSay('none','Games use this site’s own server.');return;}
+  var server=relayServerOf(v);
+  if(!server){rsSay('none','Enter the server’s https:// address.');return;}
+  rsIn.value=server;rsSay('none','Checking…');
+  relayRoute(server).then(function(r){
+    store('potassium.robloxRelayServer',server);store('potassium.robloxRelayVia',r[2]?'1':null);
+    rsSay(r[0],r[0]==='ok'?'Saved. Games go through '+server+(r[2]?' by way of this site':'')+' from the next join.':'Saved, but: '+r[1]);
+  });
 });
 inp.value=store('potassium.wisp')||'';
 inp.placeholder=window.__defaultWisp();
@@ -2188,7 +2212,8 @@ function open(search){
   try{
     var mem=localStorage.getItem('potassium.robloxMemory');
     if(mem)q.set('mem',mem);
-    q.set('relayServer',localStorage.getItem('potassium.robloxRelayServer')||'');
+    var rs=localStorage.getItem('potassium.robloxRelayServer');
+    q.set('relayServer',rs?(localStorage.getItem('potassium.robloxRelayVia')?location.origin+'/relay-via/'+new URL(rs).host:rs):'');
   }catch(e){}
   newTab('/blox/?'+q);
 }

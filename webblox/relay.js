@@ -295,5 +295,5 @@
   }
 
   globalThis.WebTransport = MODE === "auto" && Native ? AutoWebTransport : RelayWebTransport;
-  if (globalThis.document) console.log("[Potassium] Roblox gameplay: " + (SERVER ? "through the relay server " + new URL(SERVER).host : "through Potassium's relay") + (MODE === "auto" ? ", then direct if that doesn't connect" : ""));
+  if (globalThis.document) console.log("[Potassium] Roblox gameplay: " + (SERVER ? "through the relay server " + SERVER.replace(/^wss?:\/\//, "").replace(/\/blox-relay$/, "") : "through Potassium's relay") + (MODE === "auto" ? ", then direct if that doesn't connect" : ""));
 })();

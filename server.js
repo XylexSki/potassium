@@ -10,6 +10,7 @@ import { handleGp } from "./gp.js";
 import { handleMx } from "./mx.js";
 import { handleBloxApi } from "./bloxapi.js";
 import { createRelay, handleRelayStatus } from "./bloxrelay.js";
+import { createRelayVia, handleRelayViaStatus } from "./relayvia.js";
 import { createChat } from "./chat.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -64,6 +65,7 @@ app.use(handleGp);
 app.use(handleMx);
 app.use(handleBloxApi);
 app.use(handleRelayStatus);
+app.use(handleRelayViaStatus);
 app.use((req, res, next) => {
   if (routeRequest(req, res)) return;
   next();
@@ -79,8 +81,11 @@ const server = http.createServer(app);
 const handleRelayUpgrade = createRelay();
 // Chat tab (WebSocket at /chat).
 const handleChatUpgrade = createChat();
+// Settings > Roblox > Relay server, carried through this server (/relay-via/<host>/…).
+const handleRelayViaUpgrade = createRelayVia();
 server.on("upgrade", (req, socket, head) => {
   if (handleRelayUpgrade(req, socket, head)) return;
+  if (handleRelayViaUpgrade(req, socket, head)) return;
   if (handleChatUpgrade(req, socket, head)) return;
   if (routeUpgrade(req, socket, head)) return;
   socket.destroy();
