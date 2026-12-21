@@ -77,9 +77,8 @@ export function withGameServer(body) {
     const script = asText ? JSON.parse(answer.joinScript) : answer.joinScript;
     const { Address, Port } = script.UdmuxEndpoints?.[0] ?? {};
     const details = `UDMUX ${Address}:${Port}, NetStackPort ${script.NetStackPort}, ServerPort ${script.ServerPort}`;
+    if (script.gameFqdn) return { body, server: "given", details };
     const derived = gameServerName(script);
-    // Worked out from the same answer, Roblox's own name checks the rule in gameServerName().
-    if (script.gameFqdn) return { body, server: "given", details: derived && derived !== script.gameFqdn ? `${details}; Roblox's name differs from the one this page works out` : details };
     if (!derived) return { body, server: "missing", details };
     script.gameFqdn = derived;
     return { body: encode({ ...answer, joinScript: asText ? JSON.stringify(script) : script }), server: "derived", details };

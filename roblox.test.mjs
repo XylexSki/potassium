@@ -57,8 +57,6 @@ test("withGameServer fills in gameFqdn and leaves every other answer alone", () 
     assert.equal(kept.body, body);
     assert.equal(kept.server, server);
   }
-  assert.doesNotMatch(withGameServer(encode({ status: 2, joinScript: { ...script, gameFqdn: name } })).details, /differs/);
-  assert.match(withGameServer(encode({ status: 2, joinScript: { ...script, gameFqdn: "x.qdmux.roblox.com" } })).details, /differs/);
   const html = new TextEncoder().encode("<html>").buffer;
   assert.deepEqual(withGameServer(html), { body: html, server: null });
 });

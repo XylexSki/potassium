@@ -64,7 +64,8 @@ export function loadLibrary() {
 }
 
 async function whyNot(game, ms, error) {
-  const after = `(after ${(ms / 1000).toFixed(1)} s)`;
+  // Milliseconds tell an answer from Roblox (a round trip) from a failure on this computer.
+  const after = ms < 1000 ? `(after ${ms} ms)` : `(after ${(ms / 1000).toFixed(1)} s)`;
   if (ms >= SILENT_MS) return `The game server didn't answer this server ${after}.`;
   const connected = await game?.client?.quicconnected?.then(() => true, () => false);
   return (

@@ -122,7 +122,7 @@ test("gameplay through the relay", { skip }, async (t) => {
     assert.deepEqual(natives, [url]);
     await notesArrive();
     assert.equal(notes[0], "connecting to Roblox's game server…");
-    assert.match(notes[1], /^The game server turned the connection down: .+ \(after 0\.\d s\) It refused the QUIC connection, or its certificate didn't match\.$/);
+    assert.match(notes[1], /^The game server turned the connection down: .+ \(after \d+ ms\) It refused the QUIC connection, or its certificate didn't match\.$/);
     assert.equal(notes[2], "couldn't connect, so this device tries Roblox's game server directly.");
     assert.match(notes[3], /^this device's direct try didn't connect either \(after 0\.0 s\): Opening handshake failed\.$/);
   });
@@ -133,7 +133,7 @@ test("gameplay through the relay", { skip }, async (t) => {
     await assert.rejects(connection.ready);
     assert.equal(natives.length, 1);
     await notesArrive();
-    assert.match(notes[1], /^The game server turned the connection down: .+ \(after 0\.\d s\) It accepted the QUIC connection, but not the game session\.$/);
+    assert.match(notes[1], /^The game server turned the connection down: .+ \(after \d+ ms\) It accepted the QUIC connection, but not the game session\.$/);
   });
 
   await t.test("anything but a game server keeps the browser's WebTransport, and the relay refuses it", async () => {

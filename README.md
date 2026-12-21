@@ -15,7 +15,7 @@ https://potassium-86vb.onrender.com
 
 ## Roblox relay server
 
-Roblox sign-in, joining and gameplay go through the server of the site you're on. Roblox may turn some hosts away (error 279 when a game starts is one sign), so Settings > Roblox > Relay server can send all three through another server instead. Leave it empty to use the site's own server, which is what you want once Potassium runs somewhere Roblox answers (a domain you own pointing at a computer at home, say).
+Roblox sign-in, joining and gameplay go through the server of the site you're on. Roblox's game servers don't answer some hosts: on Render, every game tried so far stopped with error 279, from three Roblox data centres and joined both ways. So Settings > Roblox > Relay server can send all three through another server instead. Leave it empty to use the site's own server, which is what you want once Potassium runs somewhere Roblox answers (a domain you own pointing at a computer at home, say).
 
 **A computer at home.** Install [Node.js](https://nodejs.org) 20 or newer, download this repository, and in its folder run:
 
