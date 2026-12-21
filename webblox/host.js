@@ -29,9 +29,10 @@ const ROOT = new URL("./", import.meta.url);
   }
   history.replaceState(history.state, "", url);
 })();
-// Potassium: Settings > Roblox > "Route gameplay through Potassium" (experimental).
-// engine-relay/ serves the same engine with webblox/relay.js in front of
-// WebClient.js, which sends game-server traffic through this site's /blox-relay.
+// Potassium: game-server traffic goes straight to Roblox and falls back to this
+// site's /blox-relay when that doesn't connect (engine-auto/), or always goes through
+// the relay with Settings > Roblox > "Route gameplay through Potassium" on (engine-relay/).
+// Both serve the same engine with webblox/relay.js in front of WebClient.js.
 const RELAY_GAMEPLAY = (() => {
   try {
     return localStorage.getItem("potassium.robloxRelay") === "1";
@@ -39,7 +40,7 @@ const RELAY_GAMEPLAY = (() => {
     return false;
   }
 })();
-const ENGINE_BASE = new URL(RELAY_GAMEPLAY ? "engine-relay" : "engine", ROOT).href;
+const ENGINE_BASE = new URL(RELAY_GAMEPLAY ? "engine-relay" : "engine-auto", ROOT).href;
 const WISP_KEY = "blox.wisp";
 const JAR_KEY = "blox.cookies";
 const MANUAL_KEY = "blox.manual";
@@ -69,21 +70,35 @@ const DROP_RESPONSE = new Set([
 
 // Potassium: Settings > Roblox memory limit. The engine runs on one fixed-size shared
 // WebAssembly memory (about 2 GB by default); a smaller one caps how much it can use.
-// Bigger games may run out of memory and stop under a low limit.
+// Bigger games may run out of memory and stop under a low limit. Chromebooks with
+// 4 GB or less, and 32-bit Chrome on some ARM Chromebooks, often can't reserve the
+// full size in one piece, so a failed reservation steps down instead of stopping.
+const MIN_MEMORY_MB = 1000;
 (function capRobloxMemory() {
   let mb = NaN;
   try {
     mb = Number(localStorage.getItem("potassium.robloxMemory"));
   } catch {}
-  if (!Number.isFinite(mb) || mb < 1000 || mb >= 2000) return;
-  const pages = Math.floor((mb * 1024 * 1024) / 65536);
+  const toPages = (megabytes) => Math.floor((megabytes * 1024 * 1024) / 65536);
+  const cap = Number.isFinite(mb) && mb >= MIN_MEMORY_MB && mb < 2000 ? toPages(mb) : Infinity;
   const Native = WebAssembly.Memory;
   function Capped(descriptor) {
-    if (descriptor && descriptor.shared && descriptor.initial > pages) {
-      descriptor = { ...descriptor, initial: pages, maximum: Math.min(descriptor.maximum ?? pages, pages) };
-      console.log(`[blox] Roblox memory limited to ${mb} MB by Potassium's settings`);
+    if (!descriptor || !descriptor.shared) return new Native(descriptor);
+    let pages = Math.min(descriptor.initial, cap);
+    for (;;) {
+      try {
+        const memory = pages >= descriptor.initial ? new Native(descriptor) : new Native({ ...descriptor, initial: pages, maximum: Math.min(descriptor.maximum ?? pages, pages) });
+        if (pages < descriptor.initial) {
+          const used = Math.round((pages * 65536) / 1048576);
+          console.log(`[blox] Roblox memory limited to ${used} MB`);
+          if (pages < cap) note(`This device couldn't give Roblox its usual memory, so it runs with ${used} MB. Bigger games may stop.`);
+        }
+        return memory;
+      } catch (error) {
+        if (!(error instanceof RangeError) || pages <= toPages(MIN_MEMORY_MB)) throw error;
+        pages = Math.max(toPages(MIN_MEMORY_MB), Math.floor(pages * 0.8));
+      }
     }
-    return new Native(descriptor);
   }
   Capped.prototype = Native.prototype;
   WebAssembly.Memory = Capped;
@@ -720,7 +735,7 @@ async function boot() {
   // The engine only joins experiences: without a place it logs "no startup
   // place id" and exits, so pick one here first.
   if (!placeId || !/^[1-9]\d{0,18}$/.test(placeId)) return showLauncher();
-  note(RELAY_GAMEPLAY ? "Gameplay route: through Potassium's relay." : "Gameplay route: straight to Roblox (the relay setting is off).");
+  note(RELAY_GAMEPLAY ? "Gameplay route: through Potassium's relay." : "Gameplay route: straight to Roblox, through Potassium's relay if that doesn't connect.");
   say("Checking your Roblox session…");
   await ensureSession();
   say("Starting…");

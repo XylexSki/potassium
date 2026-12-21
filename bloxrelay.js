@@ -1,9 +1,10 @@
-// /blox-relay: carries Roblox gameplay through this server (Settings > Roblox >
-// "Route gameplay through Potassium", experimental, off by default).
+// /blox-relay: carries Roblox gameplay through this server, when a game can't reach
+// Roblox's game servers itself, or always with Settings > Roblox > "Route gameplay
+// through Potassium" on.
 //
 // The Roblox engine talks to its game servers (*.qdmux.roblox.com) over WebTransport,
-// which networks that block Roblox also block. With the option on, the Roblox page
-// swaps in a stand-in WebTransport (webblox/relay.js) that sends everything over one
+// which networks that block Roblox also block. The Roblox page swaps in a stand-in
+// WebTransport (webblox/relay.js) that, when it relays, sends everything over one
 // WebSocket to this route. Here a real WebTransport client opens the connection to
 // Roblox and the two are joined.
 //
@@ -19,6 +20,7 @@
 //          7 stop reading an incoming stream
 import { randomFillSync } from "node:crypto";
 import { createSocket } from "node:dgram";
+import { setDefaultResultOrder } from "node:dns";
 import { lookup } from "node:dns/promises";
 import { WebSocketServer } from "ws";
 
@@ -36,6 +38,10 @@ const MAX_SESSIONS = Number(process.env.BLOX_RELAY_MAX_SESSIONS) || 40;
 const MAX_FRAME = 1 << 20;
 const DATAGRAM_DROP_AT = 512 * 1024; // queued bytes on the WebSocket before datagrams are dropped
 const STREAM_PAUSE_AT = 4 * 1024 * 1024; // queued bytes before stream reading waits
+
+// The library looks game servers up with a plain lookup, which can hand it an IPv6 address
+// when the name has one; hosts like Render send no IPv6, so the handshake would go nowhere.
+setDefaultResultOrder("ipv4first");
 
 const T = { DATAGRAM: 1, OPEN: 2, DATA: 3, FIN: 4, RESET: 5, INCOMING: 6, STOP: 7 };
 
@@ -361,6 +367,28 @@ async function quicGetsOut() {
   return (await Promise.all(tries)).some(Boolean);
 }
 
+// The same question asked through the WebTransport library: cloudflare.com speaks HTTP/3 but not
+// WebTransport, so the session fails either way, but well before the 8 s handshake timeout
+// when the library's QUIC packets get answers.
+async function libraryGetsAnswers() {
+  try {
+    const mod = await loadLibrary();
+    await lookup(QUIC_SITES[0]);
+    const started = Date.now();
+    const wt = new mod.WebTransport(`https://${QUIC_SITES[0]}/`, { requireUnreliable: true });
+    wt.closed.catch(() => {});
+    try {
+      await wt.ready;
+      wt.close();
+      return true;
+    } catch {
+      return Date.now() - started < 7500;
+    }
+  } catch {
+    return false;
+  }
+}
+
 // A QUIC Initial-sized packet with an unused version: any QUIC server answers it
 // with a Version Negotiation packet (RFC 9000 6.1), so an answer shows that QUIC
 // traffic gets out of this server and back.
@@ -383,12 +411,13 @@ let statusCache = null;
 export async function handleRelayStatus(req, res, next) {
   if (req.path !== `${RELAY_PATH}/status`) return next();
   if (!statusCache || Date.now() - statusCache.at > 60000) {
-    const [lib, udp, quic] = await Promise.all([
+    const [lib, udp, quic, libraryQuic] = await Promise.all([
       loadLibrary().then(() => true, () => false),
       udpAnswers(DNS_QUERY, 53, "1.1.1.1"),
       quicGetsOut(),
+      libraryGetsAnswers(),
     ]);
-    statusCache = { at: Date.now(), body: { library: lib, udp, quic } };
+    statusCache = { at: Date.now(), body: { library: lib, udp, quic, libraryQuic } };
   }
   res.set("cache-control", "no-store").json(statusCache.body);
 }

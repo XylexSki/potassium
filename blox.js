@@ -92,7 +92,7 @@ export function createBloxHandler(paths) {
     return true;
   }
 
-  async function serveWithRelay(req, res, path) {
+  async function serveWithRelay(req, res, path, mode) {
     const [info, relayInfo] = await Promise.all([fileInfo(path), fileInfo(resolve(host, "relay.js"))]);
     if (!info || !relayInfo) return false;
     const mtime = Math.max(info.mtimeMs, relayInfo.mtimeMs);
@@ -106,7 +106,12 @@ export function createBloxHandler(paths) {
       send(res, 304, headers);
       return true;
     }
-    const body = Buffer.concat([await readFile(resolve(host, "relay.js")), Buffer.from("\n;\n"), await readFile(path)]);
+    const body = Buffer.concat([
+      Buffer.from(`globalThis.__potassiumRelayMode = ${JSON.stringify(mode)};\n`),
+      await readFile(resolve(host, "relay.js")),
+      Buffer.from("\n;\n"),
+      await readFile(path),
+    ]);
     headers["content-length"] = String(body.length);
     res.writeHead(200, { ...headers, ...ISOLATION });
     res.end(req.method === "HEAD" ? undefined : body);
@@ -164,12 +169,13 @@ export function createBloxHandler(paths) {
       if (relative === "") relative = "index.html";
       if (relative === "epoxy.mjs") return (await serveFile(req, res, epoxy)) || notFound(res);
       if (HOST_FILES.has(relative)) return (await serveFile(req, res, resolve(host, relative))) || notFound(res);
-      // engine-relay/ is the same engine with Potassium's gameplay relay (webblox/relay.js)
-      // put in front of WebClient.js; the Roblox page uses it when that setting is on.
-      const relay = relative.startsWith("engine-relay/");
-      if (!relay && !relative.startsWith("engine/")) return notFound(res);
-      const enginePath = relative.slice(relay ? "engine-relay/".length : "engine/".length);
-      if (relay && enginePath === "WebClient.js") return (await serveWithRelay(req, res, resolve(engine, "WebClient.js"))) || notFound(res);
+      // engine-relay/ and engine-auto/ are the same engine with Potassium's gameplay relay
+      // (webblox/relay.js) in front of WebClient.js: always relayed, or relayed only when
+      // the direct connection fails. The Roblox page uses engine-auto/ unless the setting is on.
+      const mode = /^engine-(relay|auto)\//.exec(relative)?.[1];
+      if (!mode && !relative.startsWith("engine/")) return notFound(res);
+      const enginePath = relative.slice(mode ? `engine-${mode}/`.length : "engine/".length);
+      if (mode && enginePath === "WebClient.js") return (await serveWithRelay(req, res, resolve(engine, "WebClient.js"), mode)) || notFound(res);
       if (!ENGINE_PATH.test(enginePath) || enginePath.split("/").some((part) => part === "." || part === "..")) return notFound(res);
       const path = resolve(engine, normalize(enginePath));
       if (!path.startsWith(`${engine}${sep}`)) return notFound(res);

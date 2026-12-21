@@ -8,6 +8,7 @@ import { bootstrap } from "@mercuryworkshop/proxy-bootstrap";
 import { createBloxHandler } from "./blox.js";
 import { handleGp } from "./gp.js";
 import { handleMx } from "./mx.js";
+import { handleBloxApi } from "./bloxapi.js";
 import { createRelay, handleRelayStatus } from "./bloxrelay.js";
 import { createChat } from "./chat.js";
 
@@ -61,6 +62,7 @@ const app = express();
 app.use(handleBlox);
 app.use(handleGp);
 app.use(handleMx);
+app.use(handleBloxApi);
 app.use(handleRelayStatus);
 app.use((req, res, next) => {
   if (routeRequest(req, res)) return;

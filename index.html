@@ -337,17 +337,10 @@ html.no-motion *{transition:none!important;scroll-behavior:auto!important}
 .rb-brand{display:flex;align-items:center;gap:clamp(14px,2.4vw,24px);font:800 clamp(30px,5.4vw,58px)/1 var(--wm);text-transform:uppercase;letter-spacing:-.01em}
 .rb-brand svg{width:clamp(44px,6.5vw,76px);height:auto;flex:none;fill:none;stroke:var(--text);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .rb-sub{color:var(--muted);margin-top:-6px}
-.rb-open{display:flex;align-items:center;gap:8px;height:42px;padding:0 18px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:600 14px var(--sans);cursor:pointer;transition:border-color .2s}
-.rb-open:hover{border-color:var(--muted)}
-.rb-open svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .rb-status{min-height:1.4em;color:var(--muted);font-size:14px;max-width:38em}
 .rb-status:empty{display:none}
 .rb-status.warn{color:var(--text);padding-left:12px;border-left:2px solid var(--line);text-align:left}
-.rb-status code,.rb-help code{font:500 13px var(--mono);background:var(--panel2);padding:1px 6px;border-radius:6px}
-.rb-help{max-width:38em;width:100%;text-align:left;border:1px solid var(--line);border-radius:12px;padding:12px 16px;background:var(--panel)}
-.rb-help summary{font-size:15px;font-weight:600}
-.rb-help summary::after{font-size:18px}
-.rb-help p{color:var(--muted);font-size:14px;margin-top:10px}
+.rb-status code,.rbl-help code{font:500 13px var(--mono);background:var(--panel2);padding:1px 6px;border-radius:6px}
 @media(max-width:760px){.rb{padding:18px 16px 48px}}
 .st-range{display:flex;align-items:center;gap:16px;width:100%;max-width:560px}
 .st-range output{flex:none;min-width:12em;font:600 14px var(--sans);color:var(--text)}
@@ -554,6 +547,59 @@ body:has(#view-chat:not([hidden])) footer{display:none}
 .mu-playall svg{width:18px;height:18px;fill:currentColor}
 #view-cloud .rb-brand{margin:0}
 #cl-go:not([href]){opacity:.5;cursor:default;pointer-events:none}
+/* Roblox launcher */
+.rbl{display:flex;flex-direction:column;gap:24px}
+.rbl-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;position:static;background:none;backdrop-filter:none;border-bottom:0}
+.rbl-title{font:800 32px/1 var(--sans);letter-spacing:-.02em;margin:0 auto 0 0}
+.rbl-search{display:flex;align-items:center;gap:10px;width:min(290px,100%);height:40px;padding:0 14px;border-radius:12px;background:var(--panel);border:1px solid var(--line);transition:border-color .2s}
+.rbl-search:focus-within{border-color:var(--muted)}
+.rbl-search input{flex:1;min-width:0;height:100%;background:none;border:0;color:var(--text);font:500 14px var(--sans)}
+.rbl-search input:focus{outline:0}
+.rbl-search input::placeholder{color:var(--muted)}
+.rbl svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.rbl-search svg{color:var(--muted)}
+.rbl-icon{width:40px;height:40px;display:grid;place-items:center;border-radius:50%;background:var(--panel);border:1px solid var(--line);color:var(--muted);transition:color .2s,border-color .2s}
+.rbl-icon:hover{color:var(--text);border-color:var(--muted)}
+.rbl-btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px;border-radius:10px;border:0;background:var(--accent);color:var(--accent-ink);font:600 15px var(--sans);cursor:pointer;transition:transform .2s ease,box-shadow .2s ease}
+.rbl-btn:hover{transform:translateY(-1px);box-shadow:0 8px 22px -10px color-mix(in srgb,var(--accent) 60%,transparent)}
+.rbl-btn.ghost{background:var(--panel2);color:var(--text)}
+.rbl-btn.ghost:hover{box-shadow:none}
+.rbl-hero{position:relative;overflow:hidden;min-height:292px;padding:0;display:flex;align-items:center;border-radius:18px;background:var(--panel);border:1px solid var(--line)}
+.rbl-art{position:absolute;top:0;right:0;width:62%;height:100%;object-fit:cover;-webkit-mask-image:linear-gradient(to right,transparent,#000 38%);mask-image:linear-gradient(to right,transparent,#000 38%)}
+.rbl-art[hidden]{display:none}
+.rbl-hero-text{position:relative;max-width:480px;padding:40px}
+.rbl-kicker{font-size:13px;color:var(--muted);margin-bottom:10px}
+.rbl-kicker[hidden]{display:none}
+.rbl-hero h3{font:700 clamp(26px,3.2vw,34px)/1.15 var(--sans);letter-spacing:-.02em;margin-bottom:12px}
+.rbl-lede{color:var(--muted);font-size:15px}
+.rbl-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:24px}
+.rbl-help{padding:18px 22px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.rbl-help[hidden]{display:none}
+.rbl-help p{color:var(--muted);font-size:14px;max-width:62em}
+.rbl-help p+p{margin-top:10px}
+.rbl-help b{color:var(--text)}
+.rbl-rows{display:flex;flex-direction:column;gap:30px}
+.rbl-row{padding:0;border-top:0}
+.rbl-row-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.rbl-row h3{font:700 19px var(--sans);letter-spacing:-.01em}
+.rbl-all{display:inline-flex;align-items:center;gap:2px;padding:4px 2px;background:none;border:0;color:var(--muted);font:500 13px var(--sans);cursor:pointer}
+.rbl-all:hover{color:var(--text)}
+.rbl-all svg{width:14px;height:14px;transition:transform .2s}
+.rbl-all[aria-expanded="true"] svg{transform:rotate(90deg)}
+.rbl-tiles{list-style:none;margin:0;padding:4px 2px 8px;display:grid;grid-auto-flow:column;grid-auto-columns:clamp(132px,13vw,177px);gap:20px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin}
+.rbl-tiles.all{grid-auto-flow:row;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));overflow:visible}
+.rbl-tiles li{min-width:0;scroll-snap-align:start}
+.rbl-tile{display:flex;flex-direction:column;gap:2px;width:100%;padding:0;background:none;border:0;border-radius:14px;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.rbl-tile img,.rbl-ghost{display:block;width:100%;aspect-ratio:1;border-radius:14px;background:var(--panel2);object-fit:cover;margin-bottom:8px}
+.rbl-tile img{transition:transform .25s cubic-bezier(.22,1,.36,1),box-shadow .25s}
+.rbl-tile:hover img{transform:translateY(-3px);box-shadow:0 16px 30px -18px rgba(0,0,0,.85)}
+.rbl-name{font:600 14px/1.3 var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rbl-meta{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rbl-ghost{animation:rbl-pulse 1.4s ease-in-out infinite}
+@keyframes rbl-pulse{50%{opacity:.45}}
+.rbl-empty{display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:14px}
+@media(max-width:760px){.rbl-title{font-size:26px}.rbl-search{order:3;width:100%}.rbl-hero{min-height:0;align-items:flex-end}.rbl-art{width:100%;opacity:.4;-webkit-mask-image:linear-gradient(to top,transparent 10%,#000 70%);mask-image:linear-gradient(to top,transparent 10%,#000 70%)}.rbl-hero-text{padding:26px 22px}.rbl-tiles{grid-auto-columns:142px;gap:14px}}
+@media(prefers-reduced-motion:reduce){.rbl-ghost{animation:none}}
 </style>
 <script>
 try{var _t=localStorage.getItem('potassium.theme');if(_t&&_t!=='default')document.documentElement.setAttribute('data-theme',_t);}catch(e){}
@@ -787,25 +833,36 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
 </div>
 </div>
 <div class="view" id="view-roblox" hidden>
-<div class="rb">
-  <div class="rb-home">
-    <div class="rb-brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 22V7a1 1 0 0 0-1-1H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5a1 1 0 0 0-1-1H2"/><rect x="14" y="2" width="8" height="8" rx="1"/></svg><span>Roblox</span></div>
-    <p class="rb-sub">Play Roblox games right in your browser.</p>
-    <form class="br-box" id="rb-box" autocomplete="off" role="search">
+<div class="rb rbl">
+  <header class="rbl-top">
+    <h2 class="rbl-title">Roblox</h2>
+    <form class="rbl-search" id="rb-box" autocomplete="off" role="search">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
-      <input type="text" id="rb-input" placeholder="Search games or paste a game link" aria-label="Search Roblox games or paste a game link" spellcheck="false" autocapitalize="off" autocorrect="off">
-      <button type="submit" class="br-go" aria-label="Go"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></button>
+      <input type="search" id="rb-input" placeholder="Search experiences" aria-label="Search Roblox experiences or paste a game link" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="search">
     </form>
-    <details class="rb-help">
-      <summary>How signing in works</summary>
-      <p>Joining a game needs a Roblox account. When you pick a game, press <b>Sign in with an email code</b>: Roblox’s sign-in page opens in a Potassium tab, you choose “Email me a one-time code”, and the game page carries on by itself once you’re in.</p>
-      <p>If you get a puzzle check, its audio option tends to work best. For two-step verification, pick “More options”, then “Email”.</p>
-      <p>You can also paste your <code>.ROBLOSECURITY</code> cookie instead. It stays in this browser and is only sent to Roblox, but anyone who gets it can use your account, so only do this on your own device.</p>
-      <p>Roblox opens in a new tab, because its engine needs a page of its own. Using an unofficial client may get a warning on your Roblox account.</p>
-    </details>
-    <button type="button" class="rb-open" id="rb-open"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg><span>Open Roblox launcher</span></button>
-    <p class="rb-status" id="rb-status" role="status"></p>
+    <a class="rbl-icon" href="#s" data-view="settings" aria-label="Roblox settings" title="Roblox settings"><svg viewBox="0 0 24 24" aria-hidden="true"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg></a>
+    <button type="button" class="rbl-btn" data-signin><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/></svg>Sign in</button>
+  </header>
+  <section class="rbl-hero" aria-labelledby="rbl-hero-title">
+    <img class="rbl-art" id="rbl-art" alt="" hidden>
+    <div class="rbl-hero-text">
+      <p class="rbl-kicker" id="rbl-kicker" hidden></p>
+      <h3 id="rbl-hero-title">Play Roblox right here</h3>
+      <p class="rbl-lede">Sign in with a code Roblox emails you, then press any experience to play. Games open in their own tab and run on this computer.</p>
+      <div class="rbl-actions">
+        <button type="button" class="rbl-btn" data-signin><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/></svg>Sign in</button>
+        <button type="button" class="rbl-btn ghost" id="rbl-how" aria-expanded="false" aria-controls="rbl-help"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>How it works</button>
+      </div>
+    </div>
+  </section>
+  <div class="rbl-help" id="rbl-help" hidden>
+    <p><b>Sign in</b> opens Roblox’s sign-in page in a new Potassium tab. Enter your username, choose “Email me a one-time code”, and you’re set: every game you open after that uses this sign-in. If you pick a game first, it asks you then.</p>
+    <p>If you get a puzzle check, its audio option tends to work best. For two-step verification, pick “More options”, then “Email”. You can also paste your <code>.ROBLOSECURITY</code> cookie on the game page instead; it stays in this browser and is only sent to Roblox, but anyone who gets it can use your account, so only do this on your own device.</p>
+    <p>Games open in a new tab, because Roblox’s engine needs a page of its own. If your network blocks Roblox’s game servers, the game page switches to Potassium’s relay by itself after a few seconds.</p>
+    <p>Using an unofficial client may get a warning on your Roblox account.</p>
   </div>
+  <p class="rb-status" id="rb-status" role="status"></p>
+  <div class="rbl-rows" id="rbl-rows"></div>
 </div>
 </div>
 <div class="view" id="view-settings" hidden>
@@ -894,7 +951,7 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
         </div>
       </div>
       <div class="st-row">
-        <div><b>Route gameplay through Potassium <span class="st-tag">Experimental</span></b><p>Sends Roblox game traffic through Potassium’s server, for networks that block Roblox. Expect more lag, and it may not connect at all. It needs Potassium running on its own server. Takes effect the next time you join a game.</p></div>
+        <div><b>Route gameplay through Potassium <span class="st-tag">Experimental</span></b><p>Always sends Roblox game traffic through Potassium’s server. With this off, games connect straight to Roblox and switch to Potassium’s server by themselves when that doesn’t connect within a few seconds. Expect more lag through the server. It needs Potassium running on its own server. Takes effect the next time you join a game.</p></div>
         <button type="button" class="st-switch" id="sw-rbrelay" role="switch" aria-checked="false" aria-label="Route Roblox gameplay through Potassium"><i></i></button>
       </div>
       <p class="st-msg" id="st-rbrelay-msg" role="status"></p>
@@ -2118,7 +2175,7 @@ document.getElementById('st-wisp-test').addEventListener('click',function(){
    server's Wisp endpoint. */
 (function(){
 var form=document.getElementById('rb-box'),input=document.getElementById('rb-input'),
-    openBtn=document.getElementById('rb-open'),status=document.getElementById('rb-status'),
+    status=document.getElementById('rb-status'),
     view=document.getElementById('view-roblox'),checked=false,ready=null;
 var GAME_LINK=/roblox\.com\/(?:[a-z]{2}\/)?games\/([1-9]\d{0,18})/i;
 function say(text,warn){status.className='rb-status'+(warn?' warn':'');status.innerHTML=text||'';}
@@ -2142,19 +2199,80 @@ function open(search){
     var mem=localStorage.getItem('potassium.robloxMemory'),wisp=localStorage.getItem('blox.wisp');
     if(mem)q.set('mem',mem);if(wisp)q.set('wisp',wisp);
   }catch(e){}
-  var url='/blox/?'+q;
-  var w=window.open(url,'_blank','noopener');
-  if(!w)location.href=url;
+  newTab('/blox/?'+q);
 }
+/* window.open(…,'noopener') always returns null, which read as a blocked popup and sent
+   this page to the game too; open normally and cut the link back instead */
+function newTab(url){var w=window.open(url,'_blank');if(w)w.opener=null;else location.href=url;}
 function go(raw){
   var v=raw.trim(),place=placeOf(v);
   open(place?'?placeId='+place:(v?'?q='+encodeURIComponent(v):''));
 }
 function whenReady(fn){(ready===null?check():Promise.resolve(ready)).then(function(ok){if(ok)fn();});}
 form.addEventListener('submit',function(e){e.preventDefault();var v=input.value;whenReady(function(){go(v);input.value='';});});
-openBtn.addEventListener('click',function(){whenReady(function(){open('');});});
+
+/* Sign in: Roblox's sign-in page in a new top-level Potassium tab, whose storage the game
+   pages share (an embedded Potassium, as in a cloak, keeps a separate one) */
+var LOGIN='/?browse='+encodeURIComponent('https://www.roblox.com/login')+'#b';
+document.querySelectorAll('#view-roblox [data-signin]').forEach(function(b){
+  b.addEventListener('click',function(){whenReady(function(){newTab(LOGIN);});});
+});
+var how=document.getElementById('rbl-how'),help=document.getElementById('rbl-help');
+how.addEventListener('click',function(){var show=help.hidden;help.hidden=!show;how.setAttribute('aria-expanded',String(show));});
+
+/* Game rows: Quick join and Roblox's charts, from Potassium's server (bloxapi.js), which also
+   serves the icons, so they show on networks that block Roblox */
+var rows=document.getElementById('rbl-rows'),art=document.getElementById('rbl-art'),kicker=document.getElementById('rbl-kicker'),loaded=false;
+var compact=new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1});
+var CHEVRON='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
+function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
+function play(place){whenReady(function(){open('?placeId='+place);});}
+function tile(g){
+  var li=el('li'),b=el('button','rbl-tile'),img=el('img');
+  b.type='button';img.alt='';img.loading='lazy';img.decoding='async';if(g.icon)img.src=g.icon;
+  var meta=[];if(g.playing!=null)meta.push(compact.format(g.playing)+' playing');if(g.liked!=null)meta.push(g.liked+'% liked');
+  b.append(img,el('span','rbl-name',g.name),el('span','rbl-meta',meta.join(' · ')));
+  b.addEventListener('click',function(){play(g.placeId);});
+  li.append(b);return li;
+}
+function row(r,i){
+  var sec=el('section','rbl-row'),head=el('div','rbl-row-head'),h=el('h3',null,r.title),list=el('ul','rbl-tiles');
+  h.id='rbl-row-'+i;list.id='rbl-list-'+i;sec.setAttribute('aria-labelledby',h.id);head.append(h);
+  r.games.forEach(function(g){list.append(tile(g));});
+  if(r.games.length>6){
+    var all=el('button','rbl-all');all.type='button';all.setAttribute('aria-controls',list.id);
+    var set=function(on){all.setAttribute('aria-expanded',String(on));all.innerHTML=(on?'Show less':'See all')+CHEVRON;list.classList.toggle('all',on);};
+    set(false);all.addEventListener('click',function(){set(all.getAttribute('aria-expanded')!=='true');});
+    head.append(all);
+  }
+  sec.append(head,list);return sec;
+}
+function placeholders(){
+  rows.replaceChildren();rows.setAttribute('aria-busy','true');
+  ['Quick join','Top Trending','Up-and-Coming'].forEach(function(t){
+    var sec=el('section','rbl-row'),list=el('ul','rbl-tiles');
+    for(var i=0;i<7;i++){var li=el('li');li.append(el('div','rbl-ghost'));list.append(li);}
+    sec.append(el('div','rbl-row-head'),list);sec.firstChild.append(el('h3',null,t));rows.append(sec);
+  });
+}
+function loadGames(){
+  if(loaded||location.protocol==='file:')return;
+  loaded=true;placeholders();
+  fetch('/blox-api/home').then(function(r){if(!r.ok)throw r;return r.json();}).then(function(home){
+    rows.replaceChildren();rows.removeAttribute('aria-busy');
+    home.rows.forEach(function(r,i){rows.append(row(r,i));});
+    if(home.hero){
+      kicker.textContent='Trending now: '+home.hero.name;kicker.hidden=false;
+      if(home.hero.banner){art.onload=function(){art.hidden=false;};art.src=home.hero.banner;}
+    }
+  }).catch(function(){
+    loaded=false;rows.replaceChildren();rows.removeAttribute('aria-busy');
+    var p=el('p','rbl-empty',"Couldn’t load the game list right now. Search above still works."),again=el('button','rbl-btn ghost','Try again');
+    again.type='button';again.addEventListener('click',loadGames);p.append(again);rows.append(p);
+  });
+}
 /* check the server the first time the tab is shown */
-function maybeCheck(){if(!view.hidden&&!checked){checked=true;check();}}
+function maybeCheck(){if(!view.hidden&&!checked){checked=true;check();}if(!view.hidden)loadGames();}
 
 /* warning about bans and low-end devices, each time the tab is opened (unless turned off) */
 var warn=document.getElementById('rbw'),warnOk=document.getElementById('rbw-ok'),warnBack=document.getElementById('rbw-back'),

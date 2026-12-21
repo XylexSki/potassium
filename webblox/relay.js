@@ -1,14 +1,19 @@
 /* Potassium: a stand-in for WebTransport that carries Roblox gameplay over a
    WebSocket to this site's /blox-relay route (see bloxrelay.js).
-   It is only served (in front of WebClient.js, from /blox/engine-relay/) when
-   Settings > Roblox > "Route gameplay through Potassium" is on, and runs in the
-   page and in the engine's worker threads. It covers what the engine uses:
-   ready/closed/close, datagrams, send streams and incoming streams. */
+   blox.js serves it in front of WebClient.js, and it runs in the page and in the
+   engine's worker threads. It covers what the engine uses: ready/closed/close,
+   datagrams, send streams and incoming streams. Two modes, set by blox.js:
+   "relay" (Settings > Roblox > "Route gameplay through Potassium" on): always relay.
+   "auto" (the default): connect straight to Roblox, and relay only when that
+   doesn't connect within FALLBACK_MS, as on networks that block Roblox's game servers. */
 (function () {
   "use strict";
   if (globalThis.__potassiumRelay) return;
   globalThis.__potassiumRelay = true;
 
+  var MODE = globalThis.__potassiumRelayMode === "auto" ? "auto" : "relay";
+  var Native = typeof globalThis.WebTransport === "function" ? globalThis.WebTransport : null;
+  var FALLBACK_MS = 4000;
   var T = { DATAGRAM: 1, OPEN: 2, DATA: 3, FIN: 4, RESET: 5, INCOMING: 6, STOP: 7 };
   var CHUNK = 65536;
   var PAUSE_AT = 4 * 1024 * 1024;
@@ -232,6 +237,60 @@
     };
   }
 
-  globalThis.WebTransport = RelayWebTransport;
-  if (globalThis.document) console.log("[Potassium] Roblox gameplay goes through Potassium's relay");
+  // Tries the browser's own WebTransport first and switches to the relay when it fails or
+  // stays silent. The engine reads datagrams and streams only once ready resolves, by
+  // which time they belong to whichever connection won.
+  function AutoWebTransport(url, options) {
+    var self = this, current = null, settled = false, timer;
+    var readyRes, readyRej, closedRes, closedRej;
+    this.ready = new Promise(function (a, b) { readyRes = a; readyRej = b; });
+    this.closed = new Promise(function (a, b) { closedRes = a; closedRej = b; });
+    this.ready.catch(function () {});
+    this.closed.catch(function () {});
+    var direct = new Native(url, options); // a bad URL throws here, as the engine expects
+    direct.closed.catch(function () {});
+    function use(t) {
+      current = t;
+      ["datagrams", "incomingUnidirectionalStreams", "incomingBidirectionalStreams", "reliability", "congestionControl"].forEach(function (k) { self[k] = t[k]; });
+      t.closed.then(closedRes, closedRej);
+    }
+    function fallBack() {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { direct.close(); } catch (e) {}
+      tell("Roblox's game server didn't connect directly, so gameplay goes through Potassium's relay.");
+      var relay = new RelayWebTransport(url, options);
+      use(relay);
+      relay.ready.then(readyRes, readyRej);
+    }
+    timer = setTimeout(fallBack, FALLBACK_MS);
+    direct.ready.then(function () {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      use(direct);
+      readyRes();
+    }, fallBack);
+    this.createUnidirectionalStream = function () {
+      return self.ready.then(function () { return current.createUnidirectionalStream(); });
+    };
+    this.createBidirectionalStream = function () {
+      return self.ready.then(function () { return current.createBidirectionalStream(); });
+    };
+    this.getStats = function () {
+      return current && current.getStats ? current.getStats() : Promise.resolve({});
+    };
+    this.close = function (info) {
+      if (current) return current.close(info);
+      settled = true;
+      clearTimeout(timer);
+      try { direct.close(info); } catch (e) {}
+      readyRej(relayError("The connection closed before it was ready"));
+      closedRes({ closeCode: (info && Number(info.closeCode) >>> 0) || 0, reason: String((info && info.reason) || "") });
+    };
+  }
+
+  globalThis.WebTransport = MODE === "auto" && Native ? AutoWebTransport : RelayWebTransport;
+  if (globalThis.document) console.log("[Potassium] Roblox gameplay: " + (MODE === "auto" ? "direct, with Potassium's relay as a fallback" : "through Potassium's relay"));
 })();
