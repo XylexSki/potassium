@@ -9,9 +9,15 @@ import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 
 export const BLOX_API_PREFIX = "/blox-api/";
-// The Quick join row, in this order. Each name is looked up with Roblox's search and the
-// top game it finds is used, so to add a game, add its name.
-export const QUICK = ["Practical Basketball", "Bee Swarm Simulator", "Bubble Gum Simulator", "BedWars", "Build an AI"];
+// The Quick join row, in this order: each game's roblox.com link. The name shown is the
+// one in the link; the icon, player count and likes are Roblox's for that place.
+export const QUICK = [
+  "https://www.roblox.com/games/1537690962/Bee-Swarm-Simulator",
+  "https://www.roblox.com/games/80681221431821/Practical-Basketball",
+  "https://www.roblox.com/games/6872265039/BedWars",
+  "https://www.roblox.com/games/125668991074299/Build-an-AI",
+  "https://www.roblox.com/games/73956553001240/Volleyball-Legends",
+];
 const CHARTS = ["top-trending", "up-and-coming"];
 const PER_ROW = 21;
 const KEEP_MS = 5 * 60 * 1000;
@@ -35,7 +41,7 @@ export function likedPercent(up, down) {
   return total > 0 ? Math.round((100 * Number(up)) / total) : null;
 }
 
-// A game from a chart or a search result.
+// A game from one of Roblox's charts.
 export function toGame(raw) {
   return {
     name: String(raw.name ?? ""),
@@ -48,14 +54,25 @@ export function toGame(raw) {
 
 const playable = (game) => game && game.rootPlaceId && game.universeId && !game.isSponsored;
 
-// Roblox's first game for a search, skipping ads.
-export function pickGame(search) {
-  return (
-    (search?.searchResults ?? [])
-      .filter((group) => group.contentGroupType === "Game")
-      .flatMap((group) => group.contents ?? [])
-      .find(playable) ?? null
-  );
+// A Quick join game from its link: /games/<place id>/<Name-With-Dashes>
+export function fromLink(link) {
+  const [, placeId, slug] = /\/games\/(\d+)\/([^/?#]+)/.exec(link);
+  return { name: decodeURIComponent(slug).replace(/-/g, " "), universeId: null, placeId, playing: null, liked: null };
+}
+
+// Place -> universe never changes, so each is asked once per server start, one at a time
+// (Roblox turns down bursts).
+const universeOf = new Map();
+async function quickGames() {
+  const games = QUICK.map(fromLink);
+  for (const game of games) {
+    if (!universeOf.has(game.placeId)) {
+      const body = await robloxJson(`https://apis.roblox.com/universes/v1/places/${game.placeId}/universe`).catch(() => null);
+      if (body?.universeId) universeOf.set(game.placeId, Number(body.universeId));
+    }
+    game.universeId = universeOf.get(game.placeId) ?? null;
+  }
+  return games;
 }
 
 // Roblox image addresses become addresses on this server; anything else is dropped.
@@ -76,37 +93,40 @@ async function byId(ids, url, entry) {
 }
 
 export async function buildHome() {
-  const session = randomUUID();
-  const search = (name) =>
-    robloxJson(`https://apis.roblox.com/search-api/omni-search?searchQuery=${encodeURIComponent(name)}&sessionId=${session}&pageType=all`).then(pickGame, () => null);
   const [sorts, quick] = await Promise.all([
-    robloxJson(`https://apis.roblox.com/explore-api/v1/get-sorts?sessionId=${session}&device=computer&country=all`).then((body) => body.sorts ?? [], () => []),
-    Promise.all(QUICK.map(search)),
+    robloxJson(`https://apis.roblox.com/explore-api/v1/get-sorts?sessionId=${randomUUID()}&device=computer&country=all`).then((body) => body.sorts ?? [], () => []),
+    quickGames(),
   ]);
-  const rows = [{ id: "quick", title: "Quick join", games: quick.filter(Boolean).map(toGame) }];
+  const rows = [{ id: "quick", title: "Quick join", games: quick }];
   for (const id of CHARTS) {
     const sort = sorts.find((s) => s.sortId === id && Array.isArray(s.games));
     if (sort) rows.push({ id, title: sort.sortDisplayName || id, games: sort.games.filter(playable).slice(0, PER_ROW).map(toGame) });
   }
   const games = rows.flatMap((row) => row.games);
-  if (!games.length) throw new Error("Roblox sent no games");
-
-  const ids = [...new Set(games.map((game) => game.universeId))];
-  const noVotes = [...new Set(games.filter((game) => game.liked === null).map((game) => game.universeId))];
-  const [icons, votes] = await Promise.all([
-    byId(ids, (part) => `https://thumbnails.roblox.com/v1/games/icons?universeIds=${part}&size=256x256&format=Webp&isCircular=false`, (icon) =>
+  const known = (list) => [...new Set(list.map((game) => game.universeId).filter(Boolean))];
+  const charted = rows.slice(1).flatMap((row) => row.games);
+  const [icons, quickIcons, playing, votes] = await Promise.all([
+    byId(known(charted), (part) => `https://thumbnails.roblox.com/v1/games/icons?universeIds=${part}&size=256x256&format=Webp&isCircular=false`, (icon) =>
       icon.state === "Completed" ? [icon.targetId, proxied(icon.imageUrl)] : null,
     ),
-    byId(noVotes, (part) => `https://games.roblox.com/v1/games/votes?universeIds=${part}`, (vote) => [vote.id, likedPercent(vote.upVotes, vote.downVotes)]),
+    byId(quick.map((game) => game.placeId), (part) => `https://thumbnails.roblox.com/v1/places/gameicons?placeIds=${part}&size=256x256&format=Webp&isCircular=false`, (icon) =>
+      icon.state === "Completed" ? [String(icon.targetId), proxied(icon.imageUrl)] : null,
+    ),
+    byId(known(quick), (part) => `https://games.roblox.com/v1/games?universeIds=${part}`, (game) => [game.id, game.playing]),
+    byId(known(games.filter((game) => game.liked === null)), (part) => `https://games.roblox.com/v1/games/votes?universeIds=${part}`, (vote) => [vote.id, likedPercent(vote.upVotes, vote.downVotes)]),
   ]);
-  for (const game of games) {
-    game.icon = icons.get(game.universeId) ?? null;
-    if (game.liked === null) game.liked = votes.get(game.universeId) ?? null;
+  for (const game of charted) game.icon = icons.get(game.universeId) ?? null;
+  for (const game of quick) {
+    game.icon = quickIcons.get(game.placeId) ?? null;
+    game.playing = Number.isFinite(playing.get(game.universeId)) ? playing.get(game.universeId) : null;
   }
+  for (const game of games) if (game.liked === null) game.liked = votes.get(game.universeId) ?? null;
+  // Names alone mean Roblox didn't answer: report it rather than keep a bare list for 5 minutes.
+  if (!games.some((game) => game.icon)) throw new Error("Roblox sent no games");
 
   // The banner: Top Trending's first game, else the first game there is.
   const top = rows.find((row) => row.id === "top-trending")?.games[0] ?? games[0];
-  const banner = await robloxJson(
+  const banner = !top.universeId ? null : await robloxJson(
     `https://thumbnails.roblox.com/v1/games/multiget/thumbnails?universeIds=${top.universeId}&countPerUniverse=1&defaults=true&size=768x432&format=Webp&isCircular=false`,
   ).then((body) => proxied(body.data?.[0]?.thumbnails?.find((thumb) => thumb.state === "Completed")?.imageUrl), () => null);
   return { hero: { ...top, banner: banner ?? top.icon }, rows: rows.filter((row) => row.games.length) };

@@ -1,19 +1,13 @@
 // node --test: the Roblox tab's game lists (bloxapi.js), with Roblox's answers faked
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildHome, pickGame, proxied, toGame, QUICK } from "./bloxapi.js";
+import { buildHome, fromLink, proxied, toGame, QUICK } from "./bloxapi.js";
 
 const game = (id, name, extra = {}) => ({ universeId: id, rootPlaceId: id * 10, name, playerCount: id * 1000, ...extra });
 
-test("pickGame skips ads and non-games", () => {
-  const search = {
-    searchResults: [
-      { contentGroupType: "User", contents: [{ name: "someone" }] },
-      { contentGroupType: "Game", contents: [game(1, "Ad", { isSponsored: true }), game(2, "Real")] },
-    ],
-  };
-  assert.equal(pickGame(search).name, "Real");
-  assert.equal(pickGame({}), null);
+test("fromLink reads the place ID and the name from a game link", () => {
+  assert.deepEqual(fromLink("https://www.roblox.com/games/125668991074299/Build-an-AI"), { name: "Build an AI", universeId: null, placeId: "125668991074299", playing: null, liked: null });
+  assert.deepEqual(QUICK.map((link) => fromLink(link).name), ["Bee Swarm Simulator", "Practical Basketball", "BedWars", "Build an AI", "Volleyball Legends"]);
 });
 
 test("toGame counts likes and keeps place IDs as text", () => {
@@ -28,15 +22,18 @@ test("proxied only passes Roblox's image CDN", () => {
   assert.equal(proxied(undefined), null);
 });
 
-test("buildHome puts Quick join first, then Roblox's charts, with icons, likes and a banner", async (t) => {
+test("buildHome puts the Quick join links first, then Roblox's charts, with icons, players, likes and a banner", async (t) => {
   const asked = [];
+  const places = QUICK.map((link) => fromLink(link).placeId);
   t.mock.method(globalThis, "fetch", async (url) => {
     const u = new URL(url);
     asked.push(u.pathname);
+    const ids = () => (u.searchParams.get("universeIds") || u.searchParams.get("placeIds")).split(",");
     let body;
-    if (u.pathname.endsWith("/omni-search")) {
-      const i = QUICK.indexOf(u.searchParams.get("searchQuery"));
-      body = { searchResults: [{ contentGroupType: "Game", contents: [game(100 + i, QUICK[i], i === 0 ? {} : { totalUpVotes: 9, totalDownVotes: 1 })] }] };
+    const place = /^\/universes\/v1\/places\/(\d+)\/universe$/.exec(u.pathname);
+    if (place) {
+      if (place[1] === places[3]) return new Response("busy", { status: 429 }); // Build an AI: no universe this time
+      body = { universeId: 500 + places.indexOf(place[1]) };
     } else if (u.pathname.endsWith("/get-sorts")) {
       body = {
         sorts: [
@@ -46,9 +43,13 @@ test("buildHome puts Quick join first, then Roblox's charts, with icons, likes a
         ],
       };
     } else if (u.pathname.endsWith("/games/icons")) {
-      body = { data: u.searchParams.get("universeIds").split(",").map((id) => ({ targetId: Number(id), state: id === "3" ? "Pending" : "Completed", imageUrl: `https://tr.rbxcdn.com/icon${id}` })) };
+      body = { data: ids().map((id) => ({ targetId: Number(id), state: id === "3" ? "Pending" : "Completed", imageUrl: `https://tr.rbxcdn.com/icon${id}` })) };
+    } else if (u.pathname.endsWith("/places/gameicons")) {
+      body = { data: ids().map((id) => ({ targetId: Number(id), state: "Completed", imageUrl: `https://tr.rbxcdn.com/place${id}` })) };
+    } else if (u.pathname === "/v1/games") {
+      body = { data: ids().map((id) => ({ id: Number(id), playing: Number(id) * 2 })) };
     } else if (u.pathname.endsWith("/games/votes")) {
-      body = { data: u.searchParams.get("universeIds").split(",").map((id) => ({ id: Number(id), upVotes: 1, downVotes: 3 })) };
+      body = { data: ids().map((id) => ({ id: Number(id), upVotes: 1, downVotes: 3 })) };
     } else if (u.pathname.endsWith("/multiget/thumbnails")) {
       body = { data: [{ universeId: 1, thumbnails: [{ state: "Completed", imageUrl: "https://tr.rbxcdn.com/banner1" }] }] };
     } else return new Response("no", { status: 404 });
@@ -57,15 +58,20 @@ test("buildHome puts Quick join first, then Roblox's charts, with icons, likes a
 
   const home = await buildHome();
   assert.deepEqual(home.rows.map((row) => row.title), ["Quick join", "Top Trending", "Up-and-Coming"]);
-  assert.deepEqual(home.rows[0].games.map((g) => g.name), QUICK);
+  const quick = home.rows[0].games;
+  assert.deepEqual(quick.map((g) => g.name), ["Bee Swarm Simulator", "Practical Basketball", "BedWars", "Build an AI", "Volleyball Legends"]);
+  assert.deepEqual(quick.map((g) => g.placeId), places);
+  assert.equal(quick[0].icon, proxied(`https://tr.rbxcdn.com/place${places[0]}`)); // icons by the links' place IDs
+  assert.equal(quick[0].playing, 1000);
+  assert.equal(quick[0].liked, 25);
+  assert.deepEqual([quick[3].icon, quick[3].playing, quick[3].liked], [proxied(`https://tr.rbxcdn.com/place${places[3]}`), null, null]); // still shown
   assert.deepEqual(home.rows[1].games.map((g) => g.name), ["Trend A"]); // the ad is left out
-  assert.equal(home.rows[0].games[0].liked, 25); // no votes in the search result: asked games/votes
-  assert.equal(home.rows[0].games[1].liked, 90);
   assert.equal(home.rows[1].games[0].icon, proxied("https://tr.rbxcdn.com/icon1"));
   assert.equal(home.rows[2].games[0].icon, null); // icon not ready yet
   assert.equal(home.hero.name, "Trend A");
   assert.equal(home.hero.banner, proxied("https://tr.rbxcdn.com/banner1"));
   assert.equal(asked.filter((p) => p.endsWith("/games/votes")).length, 1);
+  assert.equal(asked.some((p) => p.includes("omni-search")), false);
 });
 
 test("buildHome fails when Roblox sends nothing", async (t) => {
