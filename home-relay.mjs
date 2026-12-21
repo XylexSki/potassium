@@ -15,6 +15,10 @@ import { server as wisp, logging } from "@mercuryworkshop/wisp-js/server";
 import { createRelay, handleRelayStatus, loadLibrary } from "./bloxrelay.js";
 
 const PORT = Number(process.env.PORT) || 8787;
+// Behind a tunnel only this computer needs to reach it (no firewall prompt, nothing open on the
+// home network). TUNNEL=none listens everywhere, for a route you set up yourself.
+const LOCAL = "127.0.0.1";
+const HOST = process.env.TUNNEL === "none" ? undefined : LOCAL;
 // Roblox's sites on 443 only, so the tunnel address can't be used to reach anything else
 // through this connection.
 Object.assign(wisp.options, {
@@ -43,17 +47,17 @@ server.on("upgrade", (req, socket, head) => {
 const TUNNELS = {
   cloudflared: {
     command: "cloudflared",
-    args: ["tunnel", "--no-autoupdate", "--url", `http://localhost:${PORT}`],
+    args: ["tunnel", "--no-autoupdate", "--url", `http://${LOCAL}:${PORT}`],
     address: /https:\/\/[a-z0-9-]+\.trycloudflare\.com/,
   },
   "localhost.run": {
     command: "ssh",
-    args: ["-T", "-o", "StrictHostKeyChecking=accept-new", "-o", "ServerAliveInterval=30", "-R", `80:localhost:${PORT}`, "nokey@localhost.run"],
+    args: ["-T", "-o", "StrictHostKeyChecking=accept-new", "-o", "ServerAliveInterval=30", "-R", `80:${LOCAL}:${PORT}`, "nokey@localhost.run"],
     address: /https:\/\/[a-z0-9-]+\.lhr\.life/,
   },
   pinggy: {
     command: "ssh",
-    args: ["-T", "-p", "443", "-o", "StrictHostKeyChecking=accept-new", "-o", "ServerAliveInterval=30", "-R", `0:localhost:${PORT}`, "a.pinggy.io"],
+    args: ["-T", "-p", "443", "-o", "StrictHostKeyChecking=accept-new", "-o", "ServerAliveInterval=30", "-R", `0:${LOCAL}:${PORT}`, "a.pinggy.io"],
     address: /https:\/\/[a-z0-9.-]+\.pinggy\.link/,
   },
 };
@@ -92,13 +96,15 @@ function startTunnel(name, chosen) {
   });
   tunnel.on("exit", () => {
     if (failed) return;
-    console.log(`The ${name} tunnel closed. Opening a new one in 5 s; its address will be different, so paste it into Settings again.`);
+    console.log(shown
+      ? `The ${name} tunnel closed. Opening a new one in 5 s; its address will be different, so paste it into Settings again.`
+      : `The ${name} tunnel didn't open (this network may block it). Trying again in 5 s; Ctrl+C and set TUNNEL to try another.`);
     setTimeout(() => startTunnel(name, chosen), 5000);
   });
 }
 
-server.listen(PORT, async () => {
-  console.log(`Potassium home relay on http://localhost:${PORT}`);
+server.listen(PORT, HOST, async () => {
+  console.log(`Potassium home relay on http://${HOST ?? "localhost"}:${PORT}`);
   try {
     await loadLibrary();
   } catch (error) {

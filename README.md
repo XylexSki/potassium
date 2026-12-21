@@ -17,7 +17,7 @@ npm install
 npm run home
 ```
 
-It prints an https address. Paste it into Settings > Roblox > Relay server, press Test, then Save. Keep the window open and the computer awake while you play. The home relay only reaches Roblox (its Wisp server allows Roblox's sites on port 443, and its relay only Roblox's game servers), but anyone with the address can send Roblox traffic through your connection, so keep it to yourself.
+On Windows you can double-click `home-relay.cmd` in the folder instead: it installs on the first run and starts the relay. It prints an https address. Paste it into Settings > Roblox > Relay server, press Test, then Save. Keep the window open and the computer awake while you play. The home relay only reaches Roblox (its Wisp server allows Roblox's sites on port 443, and its relay only Roblox's game servers), but anyone with the address can send Roblox traffic through your connection, so keep it to yourself.
 
 It uses [cloudflared](https://github.com/cloudflare/cloudflared) for the address when that's installed, and otherwise ssh to localhost.run (ssh comes with Windows 10 and later, macOS and Linux). Free addresses change every time it starts. If a network blocks one, try another with `TUNNEL=localhost.run` or `TUNNEL=pinggy` (pinggy's free sessions end after an hour); in Windows PowerShell, `$env:TUNNEL="pinggy"; npm run home`.
 
