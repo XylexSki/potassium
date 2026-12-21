@@ -8,7 +8,7 @@
 //
 // Built from x8rr/webblox-built (webblox/host.js) and ytsodacan/webblox (player/relay.js,
 // player/shims.js).
-import { ROBLOX_HOST, NATIVE_CLIENT, clientAgent, cookieHeader, joinNamedServer, parseSetCookie, putCookie, withGameServer } from "./roblox.js";
+import { ROBLOX_HOST, NATIVE_CLIENT, clientAgent, cookieHeader, joinNamedServer, parseSetCookie, putCookie, webClientRefused, withGameServer } from "./roblox.js";
 
 export const ROOT = new URL("./", import.meta.url);
 
@@ -118,17 +118,20 @@ export const transport = (async () => {
   return epoxy;
 })();
 
-// The headers a request to target goes out with, as Roblox's own client on its own site.
-function headersFor(target, sent) {
+// The headers a request to target goes out with, as Roblox's own client on its own site: the
+// Windows client on www.roblox.com, or its web client (on play.roblox.com) as the engine sent it.
+function headersFor(target, sent, asWebClient = false) {
   const out = new Map();
   for (const [name, value] of sent) {
     const key = name.toLowerCase();
     if (!DROP_REQUEST.has(key) && !key.startsWith("sec-")) out.set(key, value);
   }
   const roblox = ROBLOX_HOST.test(target.hostname);
-  out.set("origin", roblox ? "https://www.roblox.com" : target.origin);
-  out.set("referer", roblox ? "https://www.roblox.com/" : `${target.origin}/`);
-  if (roblox) {
+  const site = !roblox ? target.origin : asWebClient ? "https://play.roblox.com" : "https://www.roblox.com";
+  out.set("origin", site);
+  out.set("referer", `${site}/`);
+  if (asWebClient) out.set("user-agent", navigator.userAgent);
+  else if (roblox) {
     out.set("user-agent", NATIVE_CLIENT);
     if (out.has("rbx-user-agent") || target.hostname === "gamejoin.roblox.com") out.set("rbx-user-agent", clientAgent(out.get("rbx-user-agent")));
   }
@@ -138,15 +141,11 @@ function headersFor(target, sent) {
   return [...out];
 }
 
-export async function upstream({ url, method, headers, body }) {
-  const target = new URL(url);
-  const gameJoin = target.hostname === "gamejoin.roblox.com" && method === "POST";
-  if (gameJoin) body = joinNamedServer(JOIN_SERVER, target, body);
-
+async function send(target, method, headers, body) {
   const epoxy = await transport;
   let timer;
   const response = await Promise.race([
-    epoxy.request(target, method, body && body.byteLength ? body : null, headersFor(target, headers), undefined),
+    epoxy.request(target, method, body && body.byteLength ? body : null, headers, undefined),
     new Promise((_, reject) => {
       timer = setTimeout(
         () => reject(new Error(`no answer from ${target.hostname} through the Wisp server ${WISP} in ${REQUEST_TIMEOUT_MS / 1000}s`)),
@@ -154,7 +153,7 @@ export async function upstream({ url, method, headers, body }) {
       );
     }),
   ]).finally(() => clearTimeout(timer));
-  let data = await new Response(response.body).arrayBuffer();
+  const data = await new Response(response.body).arrayBuffer();
 
   let jar = null;
   const kept = [];
@@ -170,12 +169,41 @@ export async function upstream({ url, method, headers, body }) {
     }
   }
   if (jar) writeJar(jar);
-  if (gameJoin && response.status === 200) {
-    const join = withGameServer(data);
-    if (join.server) note(JOIN_NOTES[join.server]);
-    data = join.body;
-  }
   return { status: response.status, statusText: response.statusText, headers: kept, body: data };
+}
+
+// Joins go out as Roblox's web client, as the engine sends them: only that client is sure to get a
+// game server with a browser gateway, and the server's name with it. When Roblox turns it away (its
+// browser beta hasn't reached the account, say), this page joins as the Windows client from then on.
+// The order comes from lolwutboi987/ro26.
+let webClient = true;
+const csrf = (headers) => headers.find(([name]) => name.toLowerCase() === "x-csrf-token")?.[1];
+
+async function joinGame(target, headers, body) {
+  body = joinNamedServer(JOIN_SERVER, target, body);
+  const asWebClient = webClient && headers.some(([name, value]) => name.toLowerCase() === "rbx-user-agent" && /Roblox\/Web\b/.test(value));
+  let answer = await send(target, "POST", headersFor(target, headers, asWebClient), body);
+  // Roblox asking for a new token isn't a refusal: the engine repeats the join with it.
+  if (answer.status === 403 && csrf(answer.headers) && csrf(answer.headers) !== csrf(headers)) return answer;
+  const refused = asWebClient && webClientRefused(answer.status, answer.body);
+  if (refused) {
+    webClient = false;
+    note(`Roblox turned its web client away (${refused}), so this page joins as its Windows client.`);
+    answer = await send(target, "POST", headersFor(target, headers), body);
+  }
+  if (answer.status !== 200) return answer;
+  const join = withGameServer(answer.body);
+  if (join.server) {
+    note(`Joined as Roblox's ${asWebClient && !refused ? "web" : "Windows"} client. ${join.details}.`);
+    note(JOIN_NOTES[join.server]);
+  }
+  return { ...answer, body: join.body };
+}
+
+export async function upstream({ url, method, headers, body }) {
+  const target = new URL(url);
+  if (target.hostname === "gamejoin.roblox.com" && method === "POST") return joinGame(target, headers, body);
+  return send(target, method, headersFor(target, headers), body);
 }
 
 navigator.serviceWorker?.addEventListener("message", async (event) => {

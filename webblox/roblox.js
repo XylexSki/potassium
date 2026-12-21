@@ -5,11 +5,11 @@
 
 export const ROBLOX_HOST = /(^|\.)(roblox\.com|rbxcdn\.com|robloxlabs\.com)$/i;
 
-// Roblox turns the web client away from public games ("Playtesters Only"), so every request says it
-// comes from the Windows client. The engine's own details (memory, screen, version) stay: with them
-// Roblox picks game servers a browser can reach. Joining as a bare desktop client ("Roblox/Darwin",
-// which this page used to send) can get a server in a data centre with no WebTransport gateway, and
-// the game then stops with error 279 (ytsodacan/webblox's README).
+// Every request except a join says it comes from Roblox's Windows client, and so does a join that
+// Roblox turned its web client away from (webClientRefused). The engine's own details (memory,
+// screen, version) stay: with them Roblox picks game servers a browser can reach. Joining as a bare
+// desktop client ("Roblox/Darwin") can get a server in a data centre with no WebTransport gateway,
+// and the game then stops with error 279 (ytsodacan/webblox's README).
 export const NATIVE_CLIENT = "Roblox/WinInet";
 export function clientAgent(value) {
   return String(value ?? NATIVE_CLIENT)
@@ -65,8 +65,9 @@ export function gameServerName(joinScript) {
 }
 
 // Roblox leaves gameFqdn, the name the engine connects to, out of a native client's join answer.
-// Returns the answer with it filled in, and what happened: "given", "derived", "missing", or null
-// for an answer that isn't a join yet (Roblox still finding a server, or turning the join down).
+// Returns the answer with it filled in, what happened ("given", "derived", "missing", or null for
+// an answer that isn't a join yet: Roblox still finding a server, or turning the join down), and
+// the addresses Roblox sent, for the page to show under a failed join.
 export function withGameServer(body) {
   try {
     const answer = decode(body);
@@ -74,12 +75,30 @@ export function withGameServer(body) {
     // Roblox may send the join script as JSON text inside the answer.
     const asText = typeof answer.joinScript === "string";
     const script = asText ? JSON.parse(answer.joinScript) : answer.joinScript;
-    if (script.gameFqdn) return { body, server: "given" };
-    script.gameFqdn = gameServerName(script);
-    if (!script.gameFqdn) return { body, server: "missing" };
-    return { body: encode({ ...answer, joinScript: asText ? JSON.stringify(script) : script }), server: "derived" };
+    const { Address, Port } = script.UdmuxEndpoints?.[0] ?? {};
+    const details = `UDMUX ${Address}:${Port}, NetStackPort ${script.NetStackPort}, ServerPort ${script.ServerPort}`;
+    const derived = gameServerName(script);
+    // Worked out from the same answer, Roblox's own name checks the rule in gameServerName().
+    if (script.gameFqdn) return { body, server: "given", details: derived && derived !== script.gameFqdn ? `${details}; Roblox's name differs from the one this page works out` : details };
+    if (!derived) return { body, server: "missing", details };
+    script.gameFqdn = derived;
+    return { body: encode({ ...answer, joinScript: asText ? JSON.stringify(script) : script }), server: "derived", details };
   } catch {
     return { body, server: null };
+  }
+}
+
+// Whether Roblox turned its own web client away from a join, with why, or null. Browser play is a
+// beta that reaches accounts and devices gradually, so another client may still be let in. Not an
+// answer yet: 0 and 1 (still finding a server) and 6 (full, the engine waits for a place).
+export function webClientRefused(status, body) {
+  if (status !== 200) return status === 400 || status === 403 ? `HTTP ${status}` : null;
+  try {
+    const { status: join, message } = decode(body);
+    if ([0, 1, 6].includes(join) || (join === 2 && ["given", "derived"].includes(withGameServer(body).server))) return null;
+    return `status ${join}${message ? `: ${String(message).slice(0, 100)}` : ""}`;
+  } catch {
+    return null;
   }
 }
 

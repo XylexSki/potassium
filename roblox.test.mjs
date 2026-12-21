@@ -1,7 +1,7 @@
 // node --test: how requests, joins and cookies are dressed for Roblox (webblox/roblox.js)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clientAgent, cookieHeader, gameServerName, joinNamedServer, parseSetCookie, putCookie, withGameServer } from "./webblox/roblox.js";
+import { clientAgent, cookieHeader, gameServerName, joinNamedServer, parseSetCookie, putCookie, webClientRefused, withGameServer } from "./webblox/roblox.js";
 
 const encode = (value) => new TextEncoder().encode(JSON.stringify(value)).buffer;
 const decode = (body) => JSON.parse(new TextDecoder().decode(body));
@@ -41,6 +41,7 @@ test("gameServerName builds the WebTransport name from a native join answer", ()
 test("withGameServer fills in gameFqdn and leaves every other answer alone", () => {
   const derived = withGameServer(encode({ status: 2, joinScript: script }));
   assert.equal(derived.server, "derived");
+  assert.equal(derived.details, "UDMUX 128.116.56.33:58483, NetStackPort 1026, ServerPort undefined");
   assert.deepEqual(decode(derived.body), { status: 2, joinScript: { ...script, gameFqdn: name } });
   const asText = withGameServer(encode({ status: 2, joinScript: JSON.stringify(script) }));
   assert.equal(JSON.parse(decode(asText.body).joinScript).gameFqdn, name);
@@ -52,11 +53,24 @@ test("withGameServer fills in gameFqdn and leaves every other answer alone", () 
     [{ status: 12, message: "Playtesters Only" }, null],
   ]) {
     const body = encode(answer);
-    assert.deepEqual(withGameServer(body), { body, server });
-    assert.deepEqual(decode(body), answer);
+    const kept = withGameServer(body);
+    assert.equal(kept.body, body);
+    assert.equal(kept.server, server);
   }
+  assert.doesNotMatch(withGameServer(encode({ status: 2, joinScript: { ...script, gameFqdn: name } })).details, /differs/);
+  assert.match(withGameServer(encode({ status: 2, joinScript: { ...script, gameFqdn: "x.qdmux.roblox.com" } })).details, /differs/);
   const html = new TextEncoder().encode("<html>").buffer;
   assert.deepEqual(withGameServer(html), { body: html, server: null });
+});
+
+test("webClientRefused tells a refusal from a join still under way", () => {
+  assert.equal(webClientRefused(200, encode({ status: 12, message: "Playtesters Only" })), "status 12: Playtesters Only");
+  assert.equal(webClientRefused(403, encode({})), "HTTP 403");
+  assert.equal(webClientRefused(200, encode({ status: 2, joinScript: { ...script, UdmuxEndpoints: null } })), "status 2");
+  for (const answer of [{ status: 0 }, { status: 1 }, { status: 6 }, { status: 2, joinScript: script }, { status: 2, joinScript: { gameFqdn: name } }]) assert.equal(webClientRefused(200, encode(answer)), null);
+  // Not about who asked: signed out, too many requests, Roblox down, not JSON.
+  for (const status of [401, 429, 500]) assert.equal(webClientRefused(status, encode({})), null);
+  assert.equal(webClientRefused(200, new TextEncoder().encode("<html>").buffer), null);
 });
 
 test("joinNamedServer asks for the named server of that place only", () => {
