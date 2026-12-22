@@ -4,7 +4,7 @@
 //
 // ?placeId=<id> joins that experience (&gameInstanceId=<job id> one server of
 // it); without a place the page is a launcher.
-import { DIRECT_ONLY, ENGINE_BASE, RELAY_NAME, ROOT, forgetSession, onNote, proxySession, savedSession, sessionIsManual, transport, trySession, upstream } from "./backend.js";
+import { DIRECT_ONLY, ENGINE_BASE, RELAY_NAME, ROOT, checkSession, loadPicture, onNote, proxySession, robloxJson, savedSession, savedUser, transport, trySession } from "./backend.js";
 
 const SESSION_PREFIX = "_|WARNING:-DO-NOT-SHARE-THIS.";
 
@@ -70,7 +70,7 @@ onNote(note);
 // sign-in and carries on by itself once Roblox accepts it.
 const POTASSIUM_LOGIN = `/?browse=${encodeURIComponent("https://www.roblox.com/login")}#b`;
 
-// Resolves true once signed in; false if closed from the launcher's Sign in button.
+// Resolves to the user once signed in; null if closed from the launcher's Sign in button.
 function askForSession(expired) {
   return new Promise((resolve) => {
     const shade = document.createElement("div");
@@ -101,12 +101,12 @@ function askForSession(expired) {
     let done = false;
     let watcher = null;
     const tried = new Set();
-    const finish = (signedIn = true) => {
+    const finish = (user) => {
       if (done) return;
       done = true;
       clearInterval(watcher);
       shade.remove();
-      resolve(signedIn);
+      resolve(user);
     };
     const fail = (text) => {
       error.textContent = text;
@@ -118,7 +118,7 @@ function askForSession(expired) {
       input.removeAttribute("aria-invalid");
     });
     // On the launcher Back just closes the dialog; while joining it leaves the game.
-    back.addEventListener("click", () => (document.querySelector(".launcher") ? finish(false) : location.assign(ROOT.href)));
+    back.addEventListener("click", () => (document.querySelector(".launcher") ? finish(null) : location.assign(ROOT.href)));
 
     // Watches the Browser tab's cookie jar for a new Roblox sign-in.
     let checking = false;
@@ -131,12 +131,12 @@ function askForSession(expired) {
         if (!value || tried.has(value)) return;
         tried.add(value);
         waiting.textContent = "Found your sign-in. Checking it with Roblox…";
-        if (await trySession(value, false)) return finish();
+        const user = await trySession(value, false);
+        if (user) return finish(user);
         waiting.textContent = "That sign-in didn't work. Try signing in again in the Potassium tab.";
       } catch (err) {
         // A network hiccup: let the next check try the same sign-in again.
         if (value) tried.delete(value);
-        forgetSession();
         waiting.textContent = `Couldn't reach Roblox: ${err.message || err}`;
       } finally {
         checking = false;
@@ -162,35 +162,26 @@ function askForSession(expired) {
       const value = pasted || (await proxySession());
       if (!value) return fail("Press “Sign in with an email code” above, or paste your .ROBLOSECURITY.");
       submit.disabled = true;
-      let accepted = false;
+      let user = null;
       try {
-        accepted = await trySession(value, Boolean(pasted));
+        user = await trySession(value, Boolean(pasted));
       } catch (err) {
-        forgetSession();
         submit.disabled = false;
         return fail(`Couldn't reach Roblox: ${err.message || err}`);
       }
       submit.disabled = false;
-      if (!accepted) return fail(pasted ? "Roblox rejected that session." : "Your sign-in in the Potassium Browser has expired. Sign in again with an email code.");
-      finish();
+      if (!user) return fail(pasted ? "Roblox rejected that session." : "Your sign-in in the Potassium Browser has expired. Sign in again with an email code.");
+      finish(user);
     });
     document.body.append(shade);
     email.focus();
   });
 }
 
-// Signing in on roblox.com in the Scramjet browser is the usual way in, so that
-// session wins (an account switched there follows here), unless one was
-// pasted here on purpose. The other is the fallback.
+// The signed-in user, asking for a sign-in when there's none here yet.
 async function ensureSession() {
-  const saved = savedSession();
-  const manual = sessionIsManual();
-  const proxied = await proxySession();
-  const order = manual ? [saved, proxied] : [proxied, saved];
-  for (const value of new Set(order.filter(Boolean))) {
-    if (await trySession(value, value === saved && manual)) return true;
-  }
-  return askForSession(saved !== null);
+  const expired = savedSession() !== null;
+  return (await checkSession()) ?? askForSession(expired);
 }
 
 // ---- Launcher -----------------------------------------------------------------
@@ -203,35 +194,31 @@ function placeFromInput(text) {
   return GAME_LINK.exec(value)?.[1] ?? null;
 }
 
-async function robloxJson(url) {
-  const result = await upstream({ url, method: "GET", headers: [["accept", "application/json"]], body: null });
-  // Roblox limits requests per IP, and the IP it sees is the Wisp server's.
-  if (result.status === 429) throw new Error(`Roblox is limiting requests from ${RELAY_NAME ? "your relay server" : "Potassium's server"} just now. Try again in a minute.`);
-  if (result.status !== 200) throw new Error(`Roblox answered HTTP ${result.status}`);
-  return JSON.parse(new TextDecoder().decode(result.body));
-}
-
-async function searchGames(query) {
-  const search = await robloxJson(
-    `https://apis.roblox.com/search-api/omni-search?searchQuery=${encodeURIComponent(query)}&sessionId=${crypto.randomUUID()}&pageType=all`,
+// One page of Roblox's search results, and the token for the next one ("" after the last). The search
+// goes out from this page with the user's own session: Roblox allows a signed-out address about one
+// search a minute, and Potassium's server has many visitors. Icons and likes come from Potassium's server.
+async function searchPage({ query, sessionId, token }) {
+  const body = await robloxJson(
+    `https://apis.roblox.com/search-api/omni-search?searchQuery=${encodeURIComponent(query)}${token && `&pageToken=${encodeURIComponent(token)}`}&sessionId=${sessionId}&pageType=all`,
   );
-  const games = (search.searchResults ?? [])
+  const games = (body.searchResults ?? [])
     .filter((group) => group.contentGroupType === "Game")
     .flatMap((group) => group.contents ?? [])
-    .filter((game) => game.rootPlaceId && game.universeId)
-    .slice(0, 30);
-  if (!games.length) return [];
-  const icons = await robloxJson(
-    `https://thumbnails.roblox.com/v1/games/icons?universeIds=${games.map((game) => game.universeId).join(",")}&size=150x150&format=Webp&isCircular=false`,
-  ).catch(() => ({ data: [] }));
-  const iconOf = new Map((icons.data ?? []).map((icon) => [icon.targetId, icon.imageUrl]));
-  return games.map((game) => ({
-    placeId: String(game.rootPlaceId),
-    name: game.name,
-    creator: game.creatorName,
-    playing: game.playerCount,
-    icon: iconOf.get(game.universeId),
-  }));
+    .filter((game) => game.rootPlaceId && game.universeId && !game.isSponsored)
+    .slice(0, 200);
+  const details = games.length
+    ? await fetch(`/blox-api/games?ids=${games.map((game) => game.universeId).join(",")}`, { signal: AbortSignal.timeout(12_000) }).then((response) => (response.ok ? response.json() : {})).catch(() => ({}))
+    : {};
+  return {
+    next: body.nextPageToken || "",
+    games: games.map((game) => ({
+      placeId: String(game.rootPlaceId),
+      name: game.name,
+      creator: game.creatorName,
+      playing: game.playerCount,
+      ...details[game.universeId],
+    })),
+  };
 }
 
 function play(placeId) {
@@ -250,7 +237,6 @@ const ICONS = {
   signin: '<path d="m10 17 5-5-5-5"/><path d="M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>',
   play: '<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>',
   chevron: '<path d="m9 18 6-6-6-6"/>',
-  check: '<path d="M20 6 9 17l-5-5"/>',
   close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
 };
 const icon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -271,8 +257,8 @@ function gameItem(game) {
   image.loading = "lazy";
   image.decoding = "async";
   if (game.icon) image.src = game.icon;
+  if (game.creator) button.title = `${game.name} by ${game.creator}`;
   const meta = [
-    game.creator,
     Number.isFinite(game.playing) ? `${compact.format(game.playing)} playing` : "",
     Number.isFinite(game.liked) ? `${game.liked}% liked` : "",
   ];
@@ -324,7 +310,9 @@ function showLauncher() {
         <input type="search" placeholder="Search experiences" aria-label="Search experiences or paste a game link" spellcheck="false" autocapitalize="off" enterkeyhint="search">
       </form>
       <button type="button" class="lx-btn" data-signin>${icon("signin")}<span>Sign in</span></button>
+      <a class="lx-user" href="/#s-roblox" hidden><span class="lx-face" aria-hidden="true"></span><span class="lx-who"><b></b><small></small></span></a>
     </header>
+    <p class="lx-note" role="status"></p>
     <section class="lx-results" aria-labelledby="lx-results-title" hidden>
       <div class="lx-row-head">
         <h3 id="lx-results-title"></h3>
@@ -332,18 +320,18 @@ function showLauncher() {
       </div>
       <p class="lx-status" role="status"></p>
       <ul class="lx-tiles all"></ul>
+      <p class="lx-more" role="status"></p>
     </section>
     <section class="lx-hero" aria-labelledby="lx-hero-title">
       <img class="lx-art" alt="" hidden>
       <div class="lx-hero-text">
         <p class="lx-kicker" hidden></p>
         <h2 id="lx-hero-title">Play Roblox right here</h2>
-        <p class="lx-lede">Press any experience to join, or search above. Paste a game link to jump straight in. You'll sign in the first time you join.</p>
+        <p class="lx-lede">Press any experience to join, or search above. Paste a game link to jump straight in.<span class="lx-first"> You'll sign in the first time you join.</span></p>
         <div class="lx-actions">
           <button type="button" class="lx-btn" data-signin>${icon("signin")}<span>Sign in</span></button>
           <button type="button" class="lx-btn ghost lx-play" hidden>${icon("play")}<span></span></button>
         </div>
-        <p class="lx-note" role="status"></p>
       </div>
     </section>
     <div class="lx-rows"></div>`;
@@ -353,66 +341,144 @@ function showLauncher() {
   const results = $(".lx-results");
   const status = $(".lx-status");
   const list = $(".lx-results .lx-tiles");
+  const more = $(".lx-more");
   const hero = $(".lx-hero");
   const rows = $(".lx-rows");
   const note = $(".lx-note");
 
-  let search = 0;
+  // The search on screen: Roblox's results, the next page each time the end of the list comes near,
+  // then the games in Roblox's charts with those words. busy stays on once there's nothing more.
+  let search = null;
+  const tell = (text) => {
+    const any = list.children.length > 0;
+    status.textContent = any ? "" : text;
+    more.textContent = any ? text : "";
+  };
+  const nearEnd = new IntersectionObserver((entries) => entries.at(-1).isIntersecting && nextPage(), { rootMargin: "0px 0px 900px" });
+  // Observing anew reports where the end is now, even when it hasn't moved.
+  const watchEnd = () => {
+    search.busy = false;
+    nearEnd.unobserve(more);
+    nearEnd.observe(more);
+  };
+  function add(games) {
+    const fresh = games.filter((game) => !search.seen.has(game.placeId) && search.seen.add(game.placeId));
+    list.append(...fresh.map(gameItem));
+    return fresh.length;
+  }
+  async function addPopular(current) {
+    if (current.popular) return;
+    current.popular = true;
+    const found = await fetch(`/blox-api/popular?q=${encodeURIComponent(current.query)}`).then((response) => (response.ok ? response.json() : { games: [] })).catch(() => ({ games: [] }));
+    if (current === search) add(found.games);
+  }
+  async function nextPage() {
+    const current = search;
+    if (!current || current.busy) return;
+    current.busy = true;
+    tell(list.children.length ? "Loading more…" : "Searching…");
+    try {
+      // A sign-in just made in the Browser tab: let the check below bring it here first.
+      if (!savedSession()) await checked;
+      if (current !== search) return;
+      const page = await searchPage(current);
+      if (current !== search) return;
+      current.token = page.next;
+      // Pages with nothing new, three in a row, count as the end.
+      current.stale = add(page.games) ? 0 : current.stale + 1;
+      if (current.token && current.stale < 3) {
+        tell(list.children.length ? "" : "Searching…");
+        return watchEnd();
+      }
+      await addPopular(current);
+      if (current === search) tell(list.children.length ? "That’s everything Roblox found." : "No experiences found. Try another name, or paste a game link.");
+    } catch (error) {
+      if (current !== search) return;
+      await addPopular(current);
+      if (current !== search) return;
+      if (error.retryMs) {
+        tell(`Roblox limits how often you can search. More results in ${Math.round(error.retryMs / 1000)} seconds.`);
+        setTimeout(() => current === search && watchEnd(), error.retryMs);
+        return;
+      }
+      tell(`Search failed: ${error.message || error}`);
+      const again = el("button", "lx-btn ghost", "Try again");
+      again.type = "button";
+      again.addEventListener("click", watchEnd);
+      more.append(again);
+    }
+  }
+
   const clear = () => {
-    search++;
+    search = null;
     results.hidden = true;
-    hero.hidden = false;
+    hero.hidden = rows.hidden = false;
     list.replaceChildren();
+    tell("");
     input.value = "";
     input.focus();
   };
   $(".lx-clear").addEventListener("click", clear);
-  form.addEventListener("submit", async (event) => {
+  form.addEventListener("submit", (event) => {
     event.preventDefault();
     const place = placeFromInput(input.value);
     if (place) return play(place);
     const query = input.value.trim();
     if (!query) return clear();
-    const current = ++search;
+    search = { query, sessionId: crypto.randomUUID(), token: "", seen: new Set(), stale: 0, popular: false, busy: false };
     results.hidden = false;
-    hero.hidden = true;
+    hero.hidden = rows.hidden = true;
     $("#lx-results-title").textContent = `Results for “${query}”`;
-    status.textContent = "Searching…";
     list.replaceChildren();
-    try {
-      const games = await searchGames(query);
-      if (current !== search) return;
-      status.textContent = games.length ? "" : "No experiences found. Try another name, or paste a game link.";
-      list.replaceChildren(...games.map(gameItem));
-    } catch (error) {
-      if (current === search) status.textContent = `Search failed: ${error.message || error}`;
-    }
+    scrollTo(0, 0);
+    nextPage();
   });
 
-  // Uses a session already here (or from the Browser tab) before asking for one.
+  // Who's signed in, in place of the Sign in buttons.
   const signIns = launcher.querySelectorAll("[data-signin]");
-  const signedIn = () =>
-    signIns.forEach((button) => {
-      button.disabled = true;
-      button.classList.add("done");
-      button.innerHTML = `${icon("check")}<span>Signed in</span>`;
-    });
+  function showUser() {
+    const user = savedUser();
+    const link = $(".lx-user");
+    signIns.forEach((button) => (button.hidden = Boolean(user)));
+    $(".lx-first").hidden = Boolean(user);
+    link.hidden = !user;
+    if (!user) return;
+    const face = $(".lx-face");
+    face.textContent = [...user.displayName][0];
+    if (user.picture) {
+      const image = el("img");
+      image.alt = "";
+      image.onerror = () => image.remove();
+      image.src = user.picture;
+      face.append(image);
+    }
+    link.querySelector("b").textContent = user.displayName;
+    link.querySelector("small").textContent = user.name && `@${user.name}`;
+    link.title = `Signed in to Roblox as ${user.name || user.displayName}. Sign out in Settings.`;
+  }
+  // Uses a session already here (or from the Browser tab) before asking for one.
+  async function account(find) {
+    signIns.forEach((button) => (button.disabled = true));
+    try {
+      const user = await find();
+      showUser();
+      note.textContent = "";
+      if (user) loadPicture(user).then(showUser, () => {});
+    } catch (error) {
+      note.textContent = `Couldn't reach Roblox: ${error.message || error}`;
+    }
+    signIns.forEach((button) => (button.disabled = false));
+  }
   signIns.forEach((button) =>
-    button.addEventListener("click", async () => {
-      signIns.forEach((b) => (b.disabled = true));
+    button.addEventListener("click", () => {
       note.textContent = "Checking your Roblox session…";
-      try {
-        if (await ensureSession()) {
-          note.textContent = "";
-          return signedIn();
-        }
-        note.textContent = "";
-      } catch (error) {
-        note.textContent = `Couldn't reach Roblox: ${error.message || error}`;
-      }
-      signIns.forEach((b) => (b.disabled = false));
+      account(ensureSession);
     }),
   );
+  // Signed in or out in another tab.
+  addEventListener("storage", (event) => (event.key === null || event.key.startsWith("blox.")) && showUser());
+  showUser();
+  const checked = account(checkSession);
 
   function placeholders() {
     rows.setAttribute("aria-busy", "true");
@@ -537,7 +603,7 @@ async function boot() {
   }
   say("Connecting…");
   await controlled();
-  await transport;
+  await transport();
   const placeId = new URLSearchParams(location.search).get("placeId");
   // The engine only joins experiences: without a place it logs "no startup
   // place id" and exits, so pick one here first.

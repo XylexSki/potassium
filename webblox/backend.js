@@ -46,6 +46,7 @@ const RELAY_SERVER = (() => {
   }
 })();
 export const RELAY_NAME = RELAY_SERVER && RELAY_SERVER.replace(/^https?:\/\//, "");
+const SERVER_NAME = RELAY_NAME ? "your relay server" : "Potassium's server";
 const SERVER_WS = (RELAY_SERVER ?? location.origin).replace(/^http/, "ws");
 
 // ?route=direct (a test, kept in the link): only this device's own connection to the game server,
@@ -81,6 +82,7 @@ const JOIN_NOTES = {
 
 // Settings > Sign out on Potassium's page reads and writes this key too.
 const JAR_KEY = "blox.cookies";
+// Set when the saved session was pasted here rather than taken from the Browser tab.
 const MANUAL_KEY = "blox.manual";
 const SESSION = ".ROBLOSECURITY";
 
@@ -111,16 +113,19 @@ const DROP_RESPONSE = new Set([
   "cross-origin-embedder-policy", "cross-origin-resource-policy", "strict-transport-security",
 ]);
 
-export const transport = (async () => {
-  const { default: EpoxyTransport } = await import(new URL("epoxy.mjs", ROOT).href);
-  const epoxy = new EpoxyTransport({ wisp: WISP });
-  await epoxy.init();
-  return epoxy;
-})();
+// Connects on first use: account.html usually has no session to check, so nothing to connect for.
+let connecting = null;
+export const transport = () =>
+  (connecting ??= (async () => {
+    const { default: EpoxyTransport } = await import(new URL("epoxy.mjs", ROOT).href);
+    const epoxy = new EpoxyTransport({ wisp: WISP });
+    await epoxy.init();
+    return epoxy;
+  })());
 
 // The headers a request to target goes out with, as Roblox's own client on its own site: the
 // Windows client on www.roblox.com, or its web client (on play.roblox.com) as the engine sent it.
-function headersFor(target, sent, asWebClient = false) {
+function headersFor(target, sent, asWebClient = false, jar = readJar()) {
   const out = new Map();
   for (const [name, value] of sent) {
     const key = name.toLowerCase();
@@ -136,16 +141,19 @@ function headersFor(target, sent, asWebClient = false) {
     if (out.has("rbx-user-agent") || target.hostname === "gamejoin.roblox.com") out.set("rbx-user-agent", clientAgent(out.get("rbx-user-agent")));
   }
   // Never the session over an unencrypted connection, where the Wisp server could read it.
-  const cookies = /^(https|wss):$/.test(target.protocol) ? cookieHeader(readJar(), target) : "";
+  const cookies = /^(https|wss):$/.test(target.protocol) ? cookieHeader(jar, target) : "";
   if (cookies) out.set("cookie", cookies);
   return [...out];
 }
 
 async function send(target, method, headers, body) {
-  const epoxy = await transport;
+  const epoxy = await transport();
   let timer;
   const response = await Promise.race([
-    epoxy.request(target, method, body && body.byteLength ? body : null, headers, undefined),
+    // The library's own error, which it logs to the console, means nothing to someone reading the page.
+    epoxy.request(target, method, body && body.byteLength ? body : null, headers, undefined).catch((cause) => {
+      throw new Error(`no connection to ${target.hostname} through ${SERVER_NAME}`, { cause });
+    }),
     new Promise((_, reject) => {
       timer = setTimeout(
         () => reject(new Error(`no answer from ${target.hostname} through the Wisp server ${WISP} in ${REQUEST_TIMEOUT_MS / 1000}s`)),
@@ -206,6 +214,27 @@ export async function upstream({ url, method, headers, body }) {
   return send(target, method, headersFor(target, headers), body);
 }
 
+// How long Roblox asks to wait after "too many requests": its own reset time, which is longer and
+// truer than its retry-after when it sends both.
+function waitFor(headers) {
+  const seconds = ["x-ratelimit-reset", "retry-after"].map((name) => Number(headers.find(([key]) => key.toLowerCase() === name)?.[1])).find((n) => n > 0);
+  return Math.min(Math.max(seconds ?? 60, 5), 120) * 1000;
+}
+function refusal({ status, headers }) {
+  if (status !== 429) return new Error(`Roblox answered HTTP ${status}`);
+  // Roblox limits requests per IP, and the IP it sees is the Wisp server's.
+  const error = new Error(`Roblox is limiting requests from ${SERVER_NAME} just now. Try again in a minute.`);
+  error.retryMs = waitFor(headers);
+  return error;
+}
+const parsed = (body) => JSON.parse(new TextDecoder().decode(body));
+
+export async function robloxJson(url) {
+  const result = await upstream({ url, method: "GET", headers: [["accept", "application/json"]], body: null });
+  if (result.status !== 200) throw refusal(result);
+  return parsed(result.body);
+}
+
 navigator.serviceWorker?.addEventListener("message", async (event) => {
   const message = event.data;
   if (message?.type !== "blox-fetch") return;
@@ -246,7 +275,7 @@ class RobloxWebSocket extends EventTarget {
       this.#fire(new Event("error"));
       this.#closed(1006, "", false);
     };
-    transport.then((epoxy) => {
+    transport().then((epoxy) => {
       if (this.readyState !== WebSocket.CONNECTING) return this.#closed(1006, "", false);
       [this.#send, this.#close] = epoxy.connect(
         target,
@@ -307,18 +336,66 @@ window.WebSocket = new Proxy(WebSocket, {
 // ---- Session ----------------------------------------------------------------------
 
 export const savedSession = () => readJar().find((c) => c.name === SESSION)?.value ?? null;
-// Whether the saved session was pasted here rather than taken from the Browser tab.
-export const sessionIsManual = () => localStorage.getItem(MANUAL_KEY) === "1";
-export const forgetSession = () => writeJar(readJar().filter((c) => c.name !== SESSION));
+const jarWith = (value) => putCookie(readJar().filter((c) => c.name !== SESSION), { name: SESSION, value, domain: "roblox.com", hostOnly: false, path: "/", expires: 0 });
 
-// Puts a candidate session in the jar and keeps it only if Roblox accepts it.
+// Who the saved session belongs to: { id, name, displayName, picture }, nothing that isn't on their
+// public profile. The Roblox tab on Potassium's page shows it too, and Settings > Sign out removes it.
+const USER_KEY = "blox.user";
+export function savedUser() {
+  try {
+    return savedSession() && JSON.parse(localStorage.getItem(USER_KEY));
+  } catch {
+    return null;
+  }
+}
+function saveUser(user) {
+  localStorage.setItem(USER_KEY, JSON.stringify(user));
+  return user;
+}
+
+// Asks Roblox whose session this is. The jar changes only on a clear answer, since a game in another
+// tab may be using it: the session goes in when Roblox accepts it, and out when Roblox rejects it.
+// Returns the user, or null for a rejected session; throws when Roblox gave no answer to that.
 export async function trySession(value, manual) {
-  writeJar(putCookie(readJar().filter((c) => c.name !== SESSION), { name: SESSION, value, domain: "roblox.com", hostOnly: false, path: "/", expires: 0 }));
+  const target = new URL("https://users.roblox.com/v1/users/authenticated");
+  const before = savedSession();
+  const result = await send(target, "GET", headersFor(target, [], false, jarWith(value)), null);
+  if (result.status === 401) {
+    if (savedSession() === value) {
+      writeJar(readJar().filter((c) => c.name !== SESSION));
+      localStorage.removeItem(USER_KEY);
+    }
+    return null;
+  }
+  if (result.status !== 200) throw refusal(result);
+  // When Roblox renewed the session in its answer, the jar already has the new one.
+  if (savedSession() === before) writeJar(jarWith(value));
   localStorage.setItem(MANUAL_KEY, manual ? "1" : "0");
-  const { status } = await upstream({ url: "https://users.roblox.com/v1/users/authenticated", method: "GET", headers: [], body: null });
-  if (status === 200) return true;
-  forgetSession();
-  return false;
+  const { id, name, displayName } = parsed(result.body);
+  const known = savedUser();
+  return saveUser({ id, name: name ?? "", displayName: displayName || name || "Signed in", picture: known?.id === id ? known.picture : null });
+}
+
+// The user signed in here, or null. Signing in on roblox.com in the Scramjet browser is the usual
+// way in, so that session wins (an account switched there follows here), unless one was pasted here
+// on purpose. The other is the fallback.
+export async function checkSession() {
+  const saved = savedSession();
+  const manual = localStorage.getItem(MANUAL_KEY) === "1";
+  const proxied = await proxySession();
+  const order = manual ? [saved, proxied] : [proxied, saved];
+  for (const value of new Set(order.filter(Boolean))) {
+    const user = await trySession(value, value === saved && manual);
+    if (user) return user;
+  }
+  return null;
+}
+
+// Adds the user's avatar picture, as an address on this site (bloxapi.js), which shows where
+// Roblox's image servers are blocked.
+export async function loadPicture(user) {
+  const { data } = await robloxJson(`https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=${user.id}&size=150x150&format=Png&isCircular=false`);
+  return data?.[0]?.state === "Completed" ? saveUser({ ...user, picture: `/blox-api/img?u=${encodeURIComponent(data[0].imageUrl)}` }) : user;
 }
 
 // The Browser tab (Scramjet, on this origin) keeps its cookie jar in IndexedDB, so signing in to

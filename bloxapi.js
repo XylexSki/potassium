@@ -4,6 +4,9 @@
 //   /blox-api/home      {hero, rows: [{id, title, games: [{name, placeId, universeId, playing, liked, icon}]}]}
 //                       The Quick join games (QUICK) plus Roblox's own Top Trending and
 //                       Up-and-Coming charts. Built at most every 5 minutes.
+//   /blox-api/games?ids=…    {<universe id>: {icon, liked}}, for the games a search found
+//   /blox-api/popular?q=…    {games}: the games in Roblox's charts with these words in their name,
+//                            for when Roblox's own search has no more to give
 //   /blox-api/img?u=…   an icon or banner from Roblox's image CDN, and nothing else
 import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
@@ -84,12 +87,45 @@ export function proxied(url) {
   return null;
 }
 
-// One lookup per 100 IDs (Roblox's limit), as a Map of id -> value.
+// One lookup per 50 IDs (Roblox turns down more for some of these), as a Map of id -> value.
 async function byId(ids, url, entry) {
   const parts = [];
-  for (let i = 0; i < ids.length; i += 100) parts.push(ids.slice(i, i + 100).join(","));
+  for (let i = 0; i < ids.length; i += 50) parts.push(ids.slice(i, i + 50).join(","));
   const bodies = await Promise.all(parts.map((part) => robloxJson(url(part)).catch(() => ({ data: [] }))));
   return new Map(bodies.flatMap((body) => (body.data ?? []).map(entry).filter(Boolean)));
+}
+
+const iconsOf = (ids) =>
+  byId(ids, (part) => `https://thumbnails.roblox.com/v1/games/icons?universeIds=${part}&size=256x256&format=Webp&isCircular=false`, (icon) =>
+    icon.state === "Completed" ? [icon.targetId, proxied(icon.imageUrl)] : null,
+  );
+const votesOf = (ids) =>
+  byId(ids, (part) => `https://games.roblox.com/v1/games/votes?universeIds=${part}`, (vote) => [vote.id, likedPercent(vote.upVotes, vote.downVotes)]);
+
+// Icons and likes by universe ID, each kept as long as the game lists are. One that came back
+// incomplete is asked for again after RETRY_MS.
+const details = new Map();
+export async function detailsOf(ids) {
+  const now = Date.now();
+  const missing = ids.filter((id) => !(details.get(id)?.until > now));
+  if (missing.length) {
+    const [icons, votes] = await Promise.all([iconsOf(missing), votesOf(missing)]);
+    for (const id of missing) {
+      const complete = icons.has(id) && votes.has(id);
+      details.set(id, { until: now + (complete ? KEEP_MS : RETRY_MS), icon: icons.get(id) ?? null, liked: votes.get(id) ?? null });
+    }
+  }
+  const found = Object.fromEntries(ids.map((id) => [id, { icon: details.get(id)?.icon ?? null, liked: details.get(id)?.liked ?? null }]));
+  if (details.size > 5000) details.clear();
+  return found;
+}
+
+// The charts' games with every word of the search in their name, most played first.
+export function matching(games, query) {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return games
+    .filter((game) => words.every((word) => game.name.toLowerCase().includes(word)))
+    .sort((a, b) => (b.playing ?? 0) - (a.playing ?? 0));
 }
 
 export async function buildHome() {
@@ -106,14 +142,12 @@ export async function buildHome() {
   const known = (list) => [...new Set(list.map((game) => game.universeId).filter(Boolean))];
   const charted = rows.slice(1).flatMap((row) => row.games);
   const [icons, quickIcons, playing, votes] = await Promise.all([
-    byId(known(charted), (part) => `https://thumbnails.roblox.com/v1/games/icons?universeIds=${part}&size=256x256&format=Webp&isCircular=false`, (icon) =>
-      icon.state === "Completed" ? [icon.targetId, proxied(icon.imageUrl)] : null,
-    ),
+    iconsOf(known(charted)),
     byId(quick.map((game) => game.placeId), (part) => `https://thumbnails.roblox.com/v1/places/gameicons?placeIds=${part}&size=256x256&format=Webp&isCircular=false`, (icon) =>
       icon.state === "Completed" ? [String(icon.targetId), proxied(icon.imageUrl)] : null,
     ),
     byId(known(quick), (part) => `https://games.roblox.com/v1/games?universeIds=${part}`, (game) => [game.id, game.playing]),
-    byId(known(games.filter((game) => game.liked === null)), (part) => `https://games.roblox.com/v1/games/votes?universeIds=${part}`, (vote) => [vote.id, likedPercent(vote.upVotes, vote.downVotes)]),
+    votesOf(known(games.filter((game) => game.liked === null))),
   ]);
   for (const game of charted) game.icon = icons.get(game.universeId) ?? null;
   for (const game of quick) {
@@ -129,7 +163,9 @@ export async function buildHome() {
   const banner = !top.universeId ? null : await robloxJson(
     `https://thumbnails.roblox.com/v1/games/multiget/thumbnails?universeIds=${top.universeId}&countPerUniverse=1&defaults=true&size=768x432&format=Webp&isCircular=false`,
   ).then((body) => proxied(body.data?.[0]?.thumbnails?.find((thumb) => thumb.state === "Completed")?.imageUrl), () => null);
-  return { hero: { ...top, banner: banner ?? top.icon }, rows: rows.filter((row) => row.games.length) };
+  // Every chart's games, once each, for /blox-api/popular.
+  const charts = [...new Map(sorts.flatMap((sort) => sort.games ?? []).filter(playable).map((raw) => [raw.universeId, toGame(raw)])).values()];
+  return { hero: { ...top, banner: banner ?? top.icon }, rows: rows.filter((row) => row.games.length), charts };
 }
 
 // The last good list is kept, and served again while Roblox doesn't answer.
@@ -185,9 +221,17 @@ export async function handleBloxApi(req, res, next) {
   if (req.method !== "GET") return fail(res, 405, "Method not allowed");
   const what = req.path.slice(BLOX_API_PREFIX.length);
   if (what === "img") return sendImage(res, String(req.query.u ?? ""));
-  if (what !== "home") return fail(res, 404, "Not found");
+  const keep = () => res.set("cache-control", "public, max-age=60");
+  if (!["home", "games", "popular"].includes(what)) return fail(res, 404, "Not found");
+  const ids = String(req.query.ids ?? "");
+  if (what === "games" && !/^[1-9]\d{0,14}(,[1-9]\d{0,14}){0,199}$/.test(ids)) return fail(res, 400, "Bad game IDs");
   try {
-    res.set("cache-control", "public, max-age=60").json(await getHome());
+    if (what === "games") return keep().json(await detailsOf(ids.split(",").map(Number)));
+    const { charts, ...home } = await getHome();
+    if (what === "home") return keep().json(home);
+    const games = matching(charts, String(req.query.q ?? "").slice(0, 100)).slice(0, 100);
+    const more = await detailsOf(games.map((game) => game.universeId));
+    keep().json({ games: games.map((game) => ({ ...game, icon: more[game.universeId].icon, liked: game.liked ?? more[game.universeId].liked })) });
   } catch {
     fail(res, 502, "Roblox didn't send the game list just now.");
   }

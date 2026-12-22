@@ -59,6 +59,9 @@ if (!existsSync(join(here, "vendor", "webblox", "engine", "WasmPlayer.js"))) {
   console.log("Roblox engine not downloaded yet. Run: npm run fetch:webblox");
 }
 
+// Chat tab: a WebSocket at /chat, and the profile pictures.
+const chat = createChat();
+
 const app = express();
 app.use(handleBlox);
 app.use(handleGp);
@@ -66,6 +69,7 @@ app.use(handleMx);
 app.use(handleBloxApi);
 app.use(handleRelayStatus);
 app.use(handleRelayViaStatus);
+app.use(chat.handlePicture);
 app.use((req, res, next) => {
   if (routeRequest(req, res)) return;
   next();
@@ -79,14 +83,12 @@ app.get("/", (req, res) => {
 const server = http.createServer(app);
 // Roblox gameplay relay (WebSocket at /blox-relay): the Roblox page tries it before a direct connection.
 const handleRelayUpgrade = createRelay();
-// Chat tab (WebSocket at /chat).
-const handleChatUpgrade = createChat();
 // Settings > Roblox > Relay server, carried through this server (/relay-via/<host>/…).
 const handleRelayViaUpgrade = createRelayVia();
 server.on("upgrade", (req, socket, head) => {
   if (handleRelayUpgrade(req, socket, head)) return;
   if (handleRelayViaUpgrade(req, socket, head)) return;
-  if (handleChatUpgrade(req, socket, head)) return;
+  if (chat.handleUpgrade(req, socket, head)) return;
   if (routeUpgrade(req, socket, head)) return;
   socket.destroy();
 });

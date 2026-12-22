@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Roblox account</title>
+<!-- Potassium's Roblox tab loads this out of sight to find out who's signed in. The answer is saved
+     as blox.user (backend.js), which the tab shows. The session itself stays in this browser. -->
+<script type="module">
+  import { checkSession, loadPicture } from "./backend.js";
+  let user = null;
+  try {
+    user = await checkSession();
+    if (user) await loadPicture(user);
+  } catch (error) {
+    console.warn("[blox] couldn't check the Roblox account:", error);
+  }
+  parent.postMessage({ type: "blox-account", signedIn: Boolean(user) }, location.origin);
+</script>

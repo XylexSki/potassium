@@ -1,7 +1,7 @@
 // node --test: the Roblox tab's game lists (bloxapi.js), with Roblox's answers faked
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildHome, fromLink, proxied, toGame, QUICK } from "./bloxapi.js";
+import { buildHome, detailsOf, fromLink, matching, proxied, toGame, QUICK } from "./bloxapi.js";
 
 const game = (id, name, extra = {}) => ({ universeId: id, rootPlaceId: id * 10, name, playerCount: id * 1000, ...extra });
 
@@ -68,6 +68,7 @@ test("buildHome puts the Quick join links first, then Roblox's charts, with icon
   assert.deepEqual(home.rows[1].games.map((g) => g.name), ["Trend A"]); // the ad is left out
   assert.equal(home.rows[1].games[0].icon, proxied("https://tr.rbxcdn.com/icon1"));
   assert.equal(home.rows[2].games[0].icon, null); // icon not ready yet
+  assert.deepEqual(home.charts.map((g) => g.name), ["Trend A", "New B"]);
   assert.equal(home.hero.name, "Trend A");
   assert.equal(home.hero.banner, proxied("https://tr.rbxcdn.com/banner1"));
   assert.equal(asked.filter((p) => p.endsWith("/games/votes")).length, 1);
@@ -77,4 +78,33 @@ test("buildHome puts the Quick join links first, then Roblox's charts, with icon
 test("buildHome fails when Roblox sends nothing", async (t) => {
   t.mock.method(globalThis, "fetch", async () => new Response("down", { status: 503 }));
   await assert.rejects(buildHome(), /no games/);
+});
+
+test("matching finds every word in any order, most played first", () => {
+  const games = [game(1, "Tower of Hell"), game(3, "HELL'S Tower"), game(2, "Tower Defense")].map(toGame);
+  assert.deepEqual(matching(games, " hell  TOWER ").map((g) => g.universeId), [3, 1]);
+  assert.deepEqual(matching(games, "nothing"), []);
+});
+
+test("detailsOf brings icons and likes, and asks Roblox once while they're fresh", async (t) => {
+  const asked = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const u = new URL(url);
+    const ids = u.searchParams.get("universeIds").split(",").map(Number);
+    asked.push(`${u.pathname} ${ids.length}`);
+    if (u.pathname.endsWith("/votes")) return Response.json({ data: ids.map((id) => ({ id, upVotes: 9, downVotes: 1 })) });
+    return Response.json({ data: ids.map((id) => ({ targetId: id, state: "Completed", imageUrl: `https://tr.rbxcdn.com/i${id}` })) });
+  });
+  const ids = Array.from({ length: 60 }, (_, i) => 9000 + i);
+  const found = await detailsOf(ids);
+  assert.deepEqual(found[9001], { icon: proxied("https://tr.rbxcdn.com/i9001"), liked: 90 });
+  assert.equal(Object.keys(found).length, 60);
+  assert.deepEqual(asked.sort(), ["/v1/games/icons 10", "/v1/games/icons 50", "/v1/games/votes 10", "/v1/games/votes 50"]);
+  await detailsOf(ids);
+  assert.equal(asked.length, 4);
+});
+
+test("detailsOf still answers when Roblox doesn't", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => new Response("busy", { status: 429 }));
+  assert.deepEqual(await detailsOf([77]), { 77: { icon: null, liked: null } });
 });
