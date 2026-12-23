@@ -446,6 +446,7 @@ html.no-motion *{transition:none!important;scroll-behavior:auto!important}
 .mu-now-t{min-width:0}
 .mu-now-t b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mu-now-t span{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mu-now-t span.why{white-space:normal}
 .mu-mid{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
 .mu-ctl{display:flex;align-items:center;gap:18px}
 .mu-ib{width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;color:var(--muted);cursor:pointer;transition:color .2s,transform .2s}
@@ -2612,10 +2613,14 @@ function run(v){
 /* ---- player ---- */
 /* YouTube's own player plays each song: full length, free, no account. Its page is loaded like one in the
    Browser tab, through Potassium's server, so songs play where YouTube is blocked, and kept out of sight
-   (.mu-video). Loaded that way it counts as part of this site, so its controls are used directly. `audio`
-   wraps them in the few <audio> properties and events the code below uses. */
+   (.mu-video). Loaded that way it counts as part of this site, so its controls are used directly.
+   YouTube turns away some hosting companies' servers, Render's among them ("Sign in to confirm you're not a
+   bot"). Then its player connects from this browser instead, which works wherever YouTube isn't blocked, and
+   the server is tried again 12 hours later or with another Wisp server. `audio` wraps either player in the
+   few <audio> properties and events the code below uses. */
 var audio=(function(){
-  var a=new EventTarget(),p=null,ready=null,ids=[],want=false,switching=false,tok=0,stall=0,volume=1,muted=false;
+  var a=new EventTarget(),p=null,ready=null,ids=[],song=null,want=false,switching=false,tok=0,stall=0,failing=0,volume=1,muted=false,AWAY='potassium.youtubeTurnedAway';
+  function turnedAway(){return Date.now()-store(AWAY)<432e5;}
   function fatal(t){return Object.assign(new Error(t),{fatal:true});}
   function fire(n){a.dispatchEvent(new Event(n));}
   function has(f){return !!p&&typeof p[f]==='function';}
@@ -2636,21 +2641,39 @@ var audio=(function(){
     }
     return new SitePlugin();
   }
+  function proxied(ok,no){
+    window.__potassiumScramjet().then(function(c){
+      var f=document.createElement('iframe');f.title='YouTube player';f.allow='autoplay';
+      video.replaceChildren(f);
+      c.createFrame(f,{plugins:[siteName()]}).go('https://www.youtube.com/embed/?enablejsapi=1&playsinline=1&rel=0&hl=en');
+      var wait=setInterval(function(){
+        var m=null;try{m=f.contentDocument.getElementById('movie_player');}catch(e){}
+        if(m&&m.loadVideoById){clearInterval(wait);p=m;m.addEventListener('onStateChange',state);m.addEventListener('onError',fail);apply();ok();}
+        else if(!f.isConnected)clearInterval(wait);
+      },100);
+    }).catch(no);
+  }
+  function direct(ok,no){
+    function make(){
+      var d=document.createElement('div');video.replaceChildren(d);
+      var y=new window.YT.Player(d,{playerVars:{playsinline:1,rel:0,origin:location.origin},
+        events:{onReady:function(){p=y;apply();ok();},onStateChange:function(e){state(e.data);},onError:fail}});
+    }
+    if(window.YT&&window.YT.Player)return make();
+    window.onYouTubeIframeAPIReady=make;
+    var s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';s.onerror=no;
+    document.head.appendChild(s);
+  }
   function player(){
     return ready=ready||new Promise(function(ok,no){
-      setTimeout(no,30000);
-      window.__potassiumScramjet().then(function(c){
-        var f=document.createElement('iframe');f.title='YouTube player';f.allow='autoplay';
-        video.replaceChildren(f);
-        c.createFrame(f,{plugins:[siteName()]}).go('https://www.youtube.com/embed/?enablejsapi=1&playsinline=1&rel=0&hl=en');
-        var wait=setInterval(function(){
-          var m=null;try{m=f.contentDocument.getElementById('movie_player');}catch(e){}
-          if(m&&m.loadVideoById){clearInterval(wait);p=m;m.addEventListener('onStateChange',state);m.addEventListener('onError',fail);apply();ok();}
-          else if(!f.isConnected)clearInterval(wait);
-        },100);
-      }).catch(no);
-    }).catch(function(){ready=null;throw fatal('YouTube’s player didn’t load through Potassium’s server. Press play to try again.');});
+      setTimeout(no,turnedAway()?15000:30000);
+      (turnedAway()?direct:proxied)(ok,no);
+    }).catch(function(){
+      ready=null;
+      throw fatal(turnedAway()?'YouTube is turning away Potassium’s server, and this network blocks YouTube itself.':'YouTube’s player didn’t load through Potassium’s server. Press play to try again.');
+    });
   }
+  window.addEventListener('potassium:wisp',function(){store(AWAY,0);ready=null;});
   function lookup(t){
     return fetch(location.origin+'/mx/yt?q='+encodeURIComponent(t.artist+' '+t.title)+'&d='+Math.round(t.duration||0))
       .then(function(r){return r.json().catch(function(){return {};}).then(function(j){
@@ -2660,7 +2683,7 @@ var audio=(function(){
   }
   function cue(id){
     clearTimeout(stall);
-    if(want){p.loadVideoById(id);stall=setTimeout(stuck,30000);}else p.cueVideoById(id);
+    if(want){p.loadVideoById(id);if(!turnedAway())stall=setTimeout(stuck,30000);}else p.cueVideoById(id);
   }
   function giveUp(e){want=false;a.error=e;fire('pause');fire('error');}
   function stuck(){
@@ -2675,16 +2698,20 @@ var audio=(function(){
     else if(s===2&&want){want=false;fire('pause');}
     else if(s===0){want=false;fire('pause');fire('ended');}
   }
-  function fail(){
-    if(a.error)return; /* YouTube can report one failure more than once */
-    var why=video.firstChild.contentDocument.querySelector('.ytp-error-content-wrap-reason');
-    if(why&&/not a bot/i.test(why.textContent)){giveUp(fatal('YouTube is turning away Potassium’s server right now.'));return;}
+  /* YouTube can report one failure more than once, and says why a moment later */
+  function fail(){clearTimeout(failing);failing=setTimeout(failed,250);}
+  function failed(){
+    if(a.error)return;
+    var r=has('getPlayerResponse')&&p.getPlayerResponse();
+    if(r&&r.playabilityStatus&&/not a bot/i.test(r.playabilityStatus.reason)){
+      store(AWAY,Date.now());p=ready=null;a.open(song,want);return;
+    }
     if(ids.length){cue(ids.shift());return;} /* some videos can't be played outside YouTube: try the next match */
     giveUp(new Error('YouTube won’t play this song here.'));
   }
   a.open=function(t,autoplay){
     var my=++tok;
-    clearTimeout(stall);
+    song=t;clearTimeout(stall);clearTimeout(failing);
     if(has('pauseVideo'))p.pauseVideo();
     switching=true;want=!!autoplay;a.error=null;ids=[];
     Promise.all([lookup(t),player()]).then(function(r){
@@ -2714,7 +2741,7 @@ function playFrom(list,i){queue=list.slice();index=i;load(queue[index],true);}
 function load(t,autoplay){
   if(!t)return;
   track=t;
-  art.src=t.art||'';tEl.textContent=t.title;aEl.textContent=t.artist;
+  art.src=t.art||'';tEl.textContent=t.title;aEl.textContent=t.artist;aEl.className='';
   curEl.textContent='0:00';durEl.textContent=fmt(t.duration);seek.value=0;setFill(seek,0);
   showBar();markPlaying();
   audio.open(t,autoplay);
@@ -2736,7 +2763,7 @@ audio.addEventListener('loadedmetadata',function(){if(isFinite(audio.duration))d
 var misses=0;
 audio.addEventListener('playing',function(){misses=0;});
 audio.addEventListener('error',function(){
-  if(!track)return;var e=audio.error||{},why=e.message||'Couldn’t play this song.';
+  if(!track)return;var e=audio.error||{},why=e.message||'Couldn’t play this song.';aEl.className='why';
   if(e.fatal||++misses>=3){aEl.textContent=why;return;}
   aEl.textContent=why+' Skipping…';setTimeout(next,1500);
 });
