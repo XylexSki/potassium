@@ -49,6 +49,29 @@ async function pipeUpstream(req, res, url, extraHeaders = {}) {
   Readable.fromWeb(upstream.body).on("error", () => res.destroy()).pipe(res);
 }
 
+// Charts, mixes and artists' songs are the same for every visitor, and one home page asks for nine
+// lists, while Deezer allows this server 50 requests per 5 seconds: keep each one for half an hour.
+const KEEP = 30 * 60 * 1000;
+const lists = new Map(); // address -> { at, text: a promise }
+async function deezerList(res, url) {
+  let list = lists.get(url);
+  if (!list || Date.now() - list.at > KEEP) {
+    list = { at: Date.now(), text: fetch(url, { headers: { "user-agent": USER_AGENT } }).then((r) => r.text()) };
+    lists.set(url, list);
+    if (lists.size > 300) lists.delete(lists.keys().next().value);
+  }
+  let text = "";
+  try {
+    text = await list.text;
+    if (!Array.isArray(JSON.parse(text).data)) throw new Error("no list");
+  } catch {
+    if (lists.get(url) === list) lists.delete(url); // a refusal isn't kept
+    if (!text) return fail(res, 502, "Couldn't reach the music service");
+  }
+  res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+  res.end(text);
+}
+
 // "PT3M20S" -> 200
 export function isoSeconds(text) {
   const m = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(text || "");
@@ -135,5 +158,6 @@ export async function handleMx(req, res, next) {
   if (rest.startsWith("yt?")) return youtube(res, new URLSearchParams(rest.slice(3)));
   const host = rest.split(/[/?#]/, 1)[0];
   if (!HOSTS.some((pattern) => pattern.test(host))) return fail(res, 404, "Not found");
+  if (/^api\.deezer\.com\/(chart\/\d+\/tracks|artist\/\d+\/(radio|top))(\?limit=\d+)?$/.test(rest)) return deezerList(res, `https://${rest}`);
   return pipeUpstream(req, res, `https://${rest}`);
 }

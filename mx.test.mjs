@@ -1,4 +1,4 @@
-// node --test: the YouTube match ordering and the API keys in mx.js
+// node --test: the YouTube match ordering, the API keys and the kept Deezer lists in mx.js
 import test from "node:test";
 import assert from "node:assert/strict";
 import { apiKeys, bestFirst, handleMx, isoSeconds } from "./mx.js";
@@ -77,4 +77,23 @@ test("a key that used up its day hands over to the next one", async (t) => {
   refusals = {};
   await lookup("h");
   assert.deepEqual(asked, ["search one", "videos one"]);
+});
+
+test("Deezer's charts and mixes are asked for once and kept, refusals aren't", async (t) => {
+  let asked = 0;
+  let answer = { error: { message: "Quota limit exceeded" } };
+  t.mock.method(globalThis, "fetch", async () => (asked++, Response.json(answer)));
+  const get = async (path) => {
+    let body;
+    await handleMx({ url: `/mx/api.deezer.com/${path}`, method: "GET", headers: {} }, { writeHead() {}, end: (text) => (body = JSON.parse(text)) });
+    return body;
+  };
+  assert.deepEqual(await get("chart/116/tracks?limit=50"), answer);
+  answer = { data: [{ id: 1 }] };
+  const both = await Promise.all([get("chart/116/tracks?limit=50"), get("chart/116/tracks?limit=50")]);
+  assert.deepEqual(both, [answer, answer]);
+  assert.deepEqual(await get("chart/116/tracks?limit=50"), answer);
+  assert.equal(asked, 2);
+  await get("artist/13/radio");
+  assert.equal(asked, 3);
 });

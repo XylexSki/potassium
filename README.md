@@ -7,6 +7,8 @@ https://potassium-86vb.onrender.com
 
 Songs play in YouTube's own player, loaded through this server like a page in the Browser tab. YouTube turns away some hosting companies' servers ("Sign in to confirm you're not a bot"), Render's among them. Then the player connects from the visitor's own browser instead, so songs only play where YouTube isn't blocked, unless a home relay is set (Settings > Roblox > Relay server, see [below](#roblox-relay-server)): music then goes through that home connection, and plays on networks that block YouTube. Finding a song's video needs a YouTube Data API key in the server's environment: `YOUTUBE_API_KEY`, and `YOUTUBE_API_KEY_1`, `YOUTUBE_API_KEY_2`, `YOUTUBE_API_KEY_3` and so on for more. When one has used up its day, the next takes over, until midnight Pacific time. Quota belongs to the Google Cloud project, not the key: two keys from one project share it.
 
+Playlists, Liked Songs, the loop and shuffle settings, and the last 100 songs played (which the mixes and recommendations go by) are kept in the visitor's own browser (`potassium.playlists`, `potassium.music*`), not on the server. So they don't follow a visitor to another device or to another address of the site, and Settings > Clear cookies removes them. Mixes are Deezer's artist radios and genre charts; the server keeps each list for half an hour (`mx.js`).
+
 ## Roblox backend
 
 `/blox/` runs Roblox's own browser client. Its backend is built from [ytsodacan/webblox](https://github.com/ytsodacan/webblox) and [x8rr/webblox-built](https://github.com/x8rr/webblox-built):
