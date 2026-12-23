@@ -6,7 +6,7 @@
   --accent: var(--text); --accent-ink: var(--bg);
   color-scheme: dark;
 }
-/* The launcher follows the theme picked on the home page; the loading screen, drawn over game art, stays dark. .account is the sign-in dialog over the home page. */
+/* The launcher follows the theme picked on the home page (all but these three come with their colours, see __setTheme there); the loading screen, drawn over game art, stays dark. .account is the sign-in dialog over the home page. */
 :root[data-theme="paper"]:has(.launcher, .account) { --bg: #f6f4ef; --panel: #ffffff; --panel2: #ece9e1; --line: #d9d4c8; --text: #23201a; --muted: #6f6a5e; --accent: #1f6f5c; --accent-ink: #ffffff; color-scheme: light; }
 :root[data-theme="dusk"]:has(.launcher, .account) { --bg: #1c1530; --panel: #261d42; --panel2: #31265a; --line: #443673; --text: #efe9ff; --muted: #a597cf; --accent: #ff7ab8; --accent-ink: #2a0818; }
 :root[data-theme="terminal"]:has(.launcher, .account) { --bg: #0b120d; --panel: #111c14; --panel2: #18271c; --line: #254030; --text: #d8f5df; --muted: #7fa38a; --accent: #5df08a; --accent-ink: #04140a; }
@@ -128,7 +128,7 @@ svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; s
 }
 .session input:focus { outline: 0; border-color: var(--muted); }
 .session input[aria-invalid="true"] { border-color: #ff6b6b; }
-.session .error { color: #ff8a8a; }
+.session .error { color: var(--code3, #ff8a8a); }
 .session .error:empty { display: none; }
 [data-theme="paper"] .session .error { color: #b4432f; }
 .session .actions { display: flex; gap: 8px; justify-content: flex-end; }

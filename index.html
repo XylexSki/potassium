@@ -88,11 +88,13 @@ h2{font-size:clamp(30px,4.5vw,46px);letter-spacing:-.03em;line-height:1.1;margin
 .split li::before{content:"";position:absolute;left:0;top:.7em;width:10px;height:2px;background:var(--accent)}
 .split .app{margin:0;box-shadow:none}
 .themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(180px,100%),1fr));gap:14px;margin-top:8px}
+.themes h3{grid-column:1/-1;margin-top:18px;font:700 18px var(--sans)}
+.themes h3:first-child{margin-top:0}
 .themes button{font:600 15px var(--sans);color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 10px 12px;cursor:pointer;display:grid;gap:10px;text-align:left;transition:border-color .2s}
 .themes button:hover{border-color:var(--muted)}
 .themes button>span:last-child{padding-left:4px}
 .themes button[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
-.sw{position:relative;height:96px;overflow:hidden;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.sw{position:relative;height:96px;overflow:hidden;border:1px solid var(--line);border-radius:8px;background:var(--bg-grad,none) var(--bg)}
 .sw i{position:absolute;border-radius:99px;left:44%;top:24px;width:40%;height:7px;background:var(--text)}
 .sw i:nth-child(2){top:39px;width:28%;height:5px;background:var(--muted)}
 .sw i:nth-child(3){top:58px;width:30px;height:14px;border-radius:5px;background:var(--accent)}
@@ -806,7 +808,98 @@ body:has(#view-chat:not([hidden])) footer{display:none}
 @media(prefers-reduced-motion:reduce){.rbl-ghost{animation:none}}
 </style>
 <script>
-try{var _t=localStorage.getItem('potassium.theme');if(_t&&_t!=='default')document.documentElement.setAttribute('data-theme',_t);}catch(e){}
+/* Themes, by group. The originals are in the style sheet. Each other one is its name, background, text, accent, second
+   colour and, if its background fades, what it fades to; the rest is mixed from those (themes.test.mjs checks they're readable). */
+window.__THEMES={
+  'Originals':['Potassium','Paper','Dusk','Terminal'],
+  'Dark':[
+    'Pitch Black,000000,ffffff,ffffff,c8c8c8','Charcoal,1b1c1e,eceded,ffb454,8fd6c2','Graphite,232529,e9eaec,8ab4f8,a8dab5',
+    'Slate,1c2430,e4eaf2,7dd3fc,a7f3d0','Midnight,0a0f24,e3e8ff,6d8bff,7ee0c3','Obsidian,0e0b14,ece6f7,a47bff,6fe3ff','Ink,101418,dfe7ec,4fd1c5,f6c177',
+    'Espresso,1f1512,f3e6dc,d8a06a,a9c48c','Black Gold,100e09,f5ecd7,e6b84a,b9d18b','Blood Moon,16080a,fbe4e4,ff4d4d,ffb199',
+    'Deep Forest,0c1710,e2f2e5,6fcf7f,e3c770','Abyss,04141c,d9f2fa,22c1dc,8be0a4','Wine,1e0b16,f7e1ec,e0558f,f0b27a',
+    'Gunmetal,1d2226,e3e9ec,ff7a45,8fc7e8','Moss,171a10,ecefd9,b3cf4a,e0a95c','Royal,120f2e,e9e6ff,ffcf4d,9f8cff',
+    'Carbon Red,141414,f2f2f2,ff3b3b,ffb86b','Volt,0f1110,f1f5ee,c6ff3d,5ce1e6','Storm,20252e,dce3ee,9fb4d4,e8c07d'],
+  'Light':[
+    'Snow,ffffff,16181d,2563eb,0f7b5f','Cloud,f1f4f8,1f2733,3b5bdb,0f766e','Cream,fdf8ec,33291b,b45309,4d7c0f','Linen,f7f1e8,3a2f28,a8442a,4f6b30',
+    'Mint,e9f8f1,12332a,0b7a5c,7a4fc0','Lavender,f3effc,2c2344,7048c8,0f7d76','Peach,fff0e6,41271b,c2410c,0e7490',
+    'Rose Water,fdeff2,43202b,c02659,6d5bd0','Sky,e8f4fd,10293d,0369a1,a2490b','Lemon,fffbe0,37320f,8a6d00,2f6f4f','Sage,eef3ea,243024,3f7245,8a5a1e',
+    'Sand,f3ead9,3b3020,99591a,2f7474','Newspaper,efece4,1d1c1a,1d1c1a,a3262a','Cotton,f8f6f7,332b30,9c36b5,1971c2',
+    'Pistachio,f0f6df,2a3316,4f7a12,9b4a7c','Ice,ebf9fb,10343a,0e7c8c,6d4fc4','Blossom,fff5f9,45243a,c2338a,3a7d44','Oat,f2ece3,2f2a24,6b4f3a,3e6f73',
+    'Daylight,fafaf7,20211d,d4460b,2060b5','Drafting Paper,e6eefb,15264a,1d4ed8,b4532a'],
+  'Color':[
+    'Blueprint,0b3b7a,eaf3ff,ffe066,9fe0ff','Grape,3a1566,f6ecff,ffb3f5,a6f0d0','Crimson,5a0f1c,ffecee,ffc857,ffb3a7',
+    'Emerald,064a3a,e6fff6,ffd166,8ef0c6','Tangerine,732b04,fff3e8,ffd08a,ffe9a8','Teal,0a4a52,e6fbfd,ffb86b,8ff0e0',
+    'Bubblegum,701a54,ffeefa,ffe14d,a8f0ff','Ultramarine,1b1f8a,eef0ff,8df0ff,ffd3f0','Olive,3d4213,f8fae0,f4d35e,c5e384',
+    'Brick,5c2416,fff0e9,ffb385,d8e89a','Plum,4a1942,fdecf9,ff9ecb,c8b6ff','Steel,2b3f54,eef5fb,ffcf70,9ed8ff','Flamingo,ffd6e4,4a1026,a80f4b,5b3fc0',
+    'Sunflower,ffe27a,3a2c00,8a3b00,1f5e4a','Seafoam,b8ecd9,0d332a,0b5d4c,7a2f72','Periwinkle,c9d2ff,1a2050,3a35b5,8a2560',
+    'Apricot,ffd0a6,43230a,8f2f0a,1d5a66','Lime Pop,d4f58a,22300a,2f6212,7d2a76'],
+  'Fades':[
+    'Sunset,1f1033,ffeede,ff8a5c,ffd27a,7a2e46','Aurora,071a24,e2fbf4,5ef2b8,b79bff,1c4a5a','Vaporwave,1d1145,f7e9ff,ff71ce,01cdfe,5b1f6e',
+    'Ocean Deep,041526,dcf1ff,38bdf8,7ff0d0,0b4a6e','Lava,170706,ffe9df,ff6a2b,ffd166,6a1509','Galaxy,0a0818,ebe6ff,b794ff,7ad7ff,3a1d66',
+    'Midnight Train,0b1020,e6ebff,7aa0ff,f7b7d2,2c2a5e','Toxic,0b1406,ecffe0,9dff3c,ffe94d,234a10','Dusk Rose,23131f,ffe8ef,ff8fae,ffc98b,5c2c48',
+    'Mermaid,0a2230,defaf7,4be3d0,d6a4ff,3c2f6e','Tropical,052b2b,e6fff5,ffb627,ff7a9c,0f5a4b','Haze,1c1a26,f0ecf7,c9a7ff,9ce0d6,45405c',
+    'Ember,120c0a,fcebe0,ff9142,ffd08a,4a2413','Cotton Candy,ffe6f4,43203c,b5308a,2f6fb0,d9ecff','Peach Sky,fff1df,44261a,b8431a,4a5fc0,ffd5dc',
+    'First Light,eef3ff,22284a,4650c8,b0406c,ffe3d3','Spearmint,effff6,14332a,0c7a55,5a55c8,cdeeff'],
+  'Space':[
+    'Mercury,1d1c1c,eceae6,c9b79c,9fc3d6,3a3733','Venus,2a1a0c,ffefd8,f2b661,ffd9a0,6b3f17','Mars,2a0f0a,ffe6dc,ff7f50,ffc59a,64241a',
+    'Jupiter,2a1d16,fbeadb,e3a072,f3d3a6,5f4232','Saturn,211b10,fbf1d8,e9c46a,bcd4c0,564724','Uranus,0a2a30,e0fafa,7fe8e2,b9c7ff,14505a',
+    'Neptune,060f38,e0e9ff,5c8dff,7fe3ff,123a8c','Pluto,1a1720,efe8ee,d3b8a5,a5b8d8,3c3340','Nebula,120a26,f5e8ff,f06bff,6be0ff,4c1a6a',
+    'Supernova,0d0a18,fff2df,ffcb47,ff7b7b,5a2a12','Black Hole,000000,f0ede8,ff9b3d,ffd9a8,1c0f06','Moonlight,14182a,edf0fa,d8def5,9db4ff,343b5c'],
+  'Nature':[
+    'Rainforest,0a1f14,e4f7e8,4fd18b,f2c14e','Savanna,2a2410,fbefd6,f0a93b,b4c96a','Glacier,10252f,e4f5fb,8fe0f5,c4d4ff',
+    'Desert Night,1d1724,f8e9dc,f0a868,a0b8e8','Coral Reef,06303c,e8fbff,ff8a7a,8df0c8','Thunder,14161f,e8eaf5,ffe45c,8fa8ff',
+    'Swamp,161c12,e6ecd8,9dbb5a,d2a35a','Waterfall,0b2530,e1f6fb,5cc8e8,a5e8b0','Autumn,26130a,ffeedd,f08c2e,d9c04a','Winter,12202e,eef6ff,a9d6ff,f4a6a6',
+    'Spring,f1faee,22331f,2f7d32,b0387a','Summer,fff3c4,3a2a08,0a6f86,c2470a','Meadow,daf2d0,16331a,1f7a34,8f3a68','Fog,e4e7ea,262b30,46586a,7a4f3f'],
+  'Food':[
+    'Dark Chocolate,1c100b,f9eadf,c98a5a,e8c39e','Blueberry,171a3d,e9ebff,8c9bff,f2a6d8','Watermelon,0f2a18,eefff0,ff5f7a,9df07f',
+    'Mint Chip,12201c,e6fbf2,8ff0c8,d29a74','Caramel,341c0c,ffeeda,ecc08a,f7d79a','Bubble Tea,2a1d18,f8ebe0,dcae87,c9a6e6',
+    'Cherry Cola,1d0a0c,fbe6e4,f0475f,d9a066','Honey,271a03,fff1cf,ffbf1f,ffe08a','Avocado,1d2612,f1f5dd,b7d65c,c99466',
+    'Sour Apple,10200a,efffe2,8fef3a,ff7aa8','Matcha,dfe8c2,27331a,4b6b22,8a4b2a','Strawberry Milk,ffe3e8,4a1824,c21f45,6b4f28',
+    'Banana,fff3b0,3a300a,7d5a00,2c6e6a','Lemonade,fdfbd4,2f3310,677300,c23a6b'],
+  'Neon and retro':[
+    'Cyberpunk,0d0b1a,f5f0ff,fcee0a,00f0ff','Arcade,0a0a12,f2f2ff,ff2e88,00e5ff','Neon Lime,090c08,ecffe8,39ff14,ff4dff',
+    'Neon Blue,050a14,e4f2ff,00b7ff,ff5ce1','Neon Pink,140512,ffe8fb,ff3ec8,3df5ff','Neon Orange,120a04,fff0e2,ff7a00,ffe600',
+    'Laser,0d0616,f4e9ff,b84dff,2bffd5','Hacker,000000,b6ffc4,00ff41,a0ffd0','Amber Monitor,130c02,ffd78a,ffb000,ffe0a0',
+    'Blue Screen,0a1fa8,ffffff,9fd8ff,fff38a','Eight Bit,1a1c2c,f4f4f4,41a6f6,a7f070','Pocket Game,c4cfa1,1f2a12,3a5a16,6a3f1a',
+    'Cassette,2a211c,f6e7d0,ef8354,7fc8bd','VHS,121018,ece7f2,ff5e5b,4dd8e6','Disco,1b0d2b,fdeaff,ff5fd2,ffe156,3d1a78',
+    'Chalkboard,1f3a30,f2f5ee,f7e08a,f2a9b8','Typewriter,f0ebdd,2a2722,7a2e1f,3f5c4c','Sepia,f4e8d0,4a3620,8a4b12,56642a'],
+  'Holidays and moods':[
+    'Halloween,140b05,ffeeda,ff7518,b98aff,3a1440','Christmas,0b2416,f5fff6,ff5a5a,ffd75e','Candy Cane,fff5f5,3d1216,c8102e,1c7a3e',
+    'New Year,0b0c16,fbf3dc,f5c542,9ecbff,2c2650','Valentine,2b0a18,ffe8ef,ff5c8d,ffb3c6,6a1638','Lucky Clover,07240f,e8ffea,3ddc6a,f0d264',
+    'Easter,f4f0ff,2e2748,7a4bc8,2d6f60,ffeef5','Festival of Lights,0b1d4a,eaf1ff,ffd97a,9cc4ff','Fireworks,0b0b1f,f4f1ff,ffd23f,ff6b9a,3c1450',
+    'Fireside,1b0f0b,ffeadb,ff8243,f7c873,4a1c10','Carnival,24103a,fff1fa,ffd23f,3ddcff','Rainy Day,1e2730,dfe8ee,8fb8cf,d8b98f,34434f'],
+  'Code editors':[
+    'Dracula,282a36,f8f8f2,bd93f9,50fa7b','Nord,2e3440,eceff4,88c0d0,a3be8c','Gruvbox Dark,282828,ebdbb2,fabd2f,b8bb26',
+    'Gruvbox Light,fbf1c7,3c3836,af3a03,79740e','Solarized Dark,002b36,d5ddd8,2aa198,b58900','Solarized Light,fdf6e3,2f4a53,1f74b0,6c7c00',
+    'Monokai,272822,f8f8f2,a6e22e,e6db74','One Dark,282c34,d7dae0,61afef,98c379','Tokyo Night,1a1b26,c0caf5,7aa2f7,9ece6a',
+    'Catppuccin Mocha,1e1e2e,cdd6f4,cba6f7,a6e3a1','Catppuccin Latte,eff1f5,41445c,8839ef,2f7d1f','Rosé Pine,191724,e0def4,ebbcba,9ccfd8',
+    'Rosé Pine Dawn,faf4ed,4a456a,b4637a,286983','Everforest,2b3339,e6dcc4,a7c080,83c092','Kanagawa,1f1f28,dcd7ba,7e9cd8,98bb6c',
+    'Ayu Mirage,1f2430,d5d3cc,ffcc66,d5ff80','Night Owl,011627,d6deeb,82aaff,addb67','Synthwave,262335,ffffff,ff7edb,72f1b8,3b1d54',
+    'Palenight,292d3e,e0e4ff,c792ea,c3e88d','Cobalt,193549,ffffff,ffc600,3ad900','Zenburn,373737,e8e8d8,f0dfaf,9fc59f',
+    'Horizon,1c1e26,e5e7ee,e95678,29d398','Material Ocean,0f111a,c3cee3,84ffff,c3e88d']
+};
+window.__themeId=function(t){t=t.split(',')[0];return t==='Potassium'?'default':t.toLowerCase().replace(/[^a-z0-9]+/g,'-');};
+window.__themeCss=function(t){
+  var c=t.split(',').slice(1);if(!c.length)return '';
+  function rgb(h){return [0,2,4].map(function(i){return parseInt(h.substr(i,2),16);});}
+  function mix(a,b,part){a=rgb(a);b=rgb(b);return '#'+a.map(function(x,i){return Math.round(x+(b[i]-x)*part).toString(16).padStart(2,'0');}).join('');}
+  function bright(h){ /* closer to white than to black, as WCAG counts contrast */
+    var l=rgb(h).map(function(x){x/=255;return x<=.04045?x/12.92:Math.pow((x+.055)/1.055,2.4);});return .2126*l[0]+.7152*l[1]+.0722*l[2]>.179;}
+  var bg=c[0],ink=c[1],light=bright(bg);
+  return 'color-scheme:'+(light?'light':'dark')+';--bg:#'+bg+';--icon-bg:#'+bg+';--bg-grad:'+(c[4]?'linear-gradient(170deg,#'+bg+' 30%,#'+c[4]+')':'none')
+    +';--panel:'+(light?mix(bg,'ffffff',.7):mix(bg,ink,.05))+';--panel2:'+mix(bg,ink,light?.07:.1)+';--line:'+mix(bg,ink,light?.17:.2)
+    +';--text:#'+ink+';--muted:'+mix(bg,ink,light?.8:.7)+';--accent:#'+c[2]+';--accent-ink:'+(bright(c[2])?'#000000':'#ffffff')
+    +';--code1:#'+c[3]+';--code2:#'+c[2]+';--code3:'+(light?'#a8261c':'#ff8a80');
+};
+window.__setTheme=function(id){
+  var css='',found=Object.keys(window.__THEMES).some(function(g){return window.__THEMES[g].some(function(t){if(window.__themeId(t)!==id)return false;css=window.__themeCss(t);return true;});});
+  var root=document.documentElement;if(!found)id='default';
+  if(id==='default')root.removeAttribute('data-theme');else root.setAttribute('data-theme',id);
+  root.style.cssText=css;
+  /* the Roblox pages take the colours from here */
+  try{localStorage.setItem('potassium.theme',id);localStorage.setItem('potassium.themeCss',css);}catch(e){}
+};
+try{var _t=localStorage.getItem('potassium.theme');if(_t&&_t!=='default')window.__setTheme(_t);}catch(e){}
 window.__noMotion=false;try{window.__noMotion=localStorage.getItem('potassium.reduce')==='1';}catch(e){}
 if(window.__noMotion)document.documentElement.classList.add('no-motion');
 /* Settings > Roblox > Relay server, its own address. The Roblox page keeps the address it was given,
@@ -1843,26 +1936,20 @@ if(sp)choose(sp,{instant:true});
 (function(){
 var root=document.documentElement,reduced=window.__reduced,restoreMisc=false;
 /* themes */
-var THEMES=[
-  {id:'default',name:'Potassium'},
-  {id:'paper',name:'Paper'},
-  {id:'dusk',name:'Dusk'},
-  {id:'terminal',name:'Terminal'}
-];
-var list=document.getElementById('theme-list');
-var cur=root.getAttribute('data-theme')||'default';
-THEMES.forEach(function(t){
-  var b=document.createElement('button');b.type='button';b.dataset.theme=t.id;b.setAttribute('aria-pressed',t.id===cur?'true':'false');
-  var sw=document.createElement('span');sw.className='sw';sw.innerHTML='<i></i><i></i><i></i><i></i>';
-  var l=document.createElement('span');l.textContent=t.name;
-  b.appendChild(sw);b.appendChild(l);list.appendChild(b);
+var list=document.getElementById('theme-list'),cur=root.getAttribute('data-theme')||'default';
+Object.keys(window.__THEMES).forEach(function(g){
+  var h=document.createElement('h3');h.textContent=g;list.appendChild(h);
+  window.__THEMES[g].forEach(function(t){
+    var id=window.__themeId(t),b=document.createElement('button');b.type='button';b.dataset.theme=id;b.style.cssText=window.__themeCss(t);b.setAttribute('aria-pressed',id===cur?'true':'false');
+    var sw=document.createElement('span');sw.className='sw';sw.innerHTML='<i></i><i></i><i></i><i></i>';
+    var l=document.createElement('span');l.textContent=t.split(',')[0];
+    b.appendChild(sw);b.appendChild(l);list.appendChild(b);
+  });
 });
 list.addEventListener('click',function(e){
   var b=e.target.closest('button');if(!b)return;
-  var id=b.dataset.theme;
-  if(id==='default')root.removeAttribute('data-theme');else root.setAttribute('data-theme',id);
-  try{localStorage.setItem('potassium.theme',id);}catch(err){}
-  Array.prototype.forEach.call(list.children,function(x){x.setAttribute('aria-pressed',x===b?'true':'false');});
+  window.__setTheme(b.dataset.theme);
+  list.querySelectorAll('button').forEach(function(x){x.setAttribute('aria-pressed',x===b?'true':'false');});
 });
 
 /* reduce animations */
