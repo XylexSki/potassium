@@ -2668,10 +2668,10 @@ function readLists(){
   return l;
 }
 function writeLists(){
-  try{localStorage.setItem(LISTS,JSON.stringify(lists));}
-  catch(e){toast('This browser couldn’t save your playlists. They’ll be gone when you close the page.');}
+  try{localStorage.setItem(LISTS,JSON.stringify(lists));return true;}
+  catch(e){toast('This browser couldn’t save your playlists. They’ll be gone when you close the page.');return false;}
 }
-function listsChanged(){writeLists();redraw();}
+function listsChanged(){var ok=writeLists();redraw();return ok;}
 /* another Potassium tab changed them: take its version, so neither tab writes over the other's */
 window.addEventListener('storage',function(e){if(e.key===LISTS){lists=readLists();redraw();}});
 function listOf(id){return lists.find(function(l){return l.id===id;});}
@@ -2692,6 +2692,40 @@ function deleteList(l){
   var at=lists.indexOf(l);lists.splice(at,1);
   pages=pages.filter(function(p){return p.list!==l.id;});listsChanged();
   toast('Deleted “'+l.name+'”.','Undo',function(){lists.splice(at,0,l);listsChanged();});
+}
+/* playlists live in one browser, on one address of the site: a file takes them to another */
+function exportLists(){
+  if(!lists.some(function(l){return l.tracks.length;})){toast('There are no songs in your playlists to export yet.');return;}
+  var a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({potassiumPlaylists:1,lists:lists})],{type:'application/json'}));
+  a.download='potassium-playlists.json';a.click();setTimeout(function(){URL.revokeObjectURL(a.href);},10000);
+}
+/* A song from a file. Anyone can write one, so only what a song needs is taken, and pictures only from
+   Deezer, through the site it's opened on (the file has the address of the one it was saved on). */
+function songFrom(x){
+  if(!x||typeof x.key!=='string'||!/^dz\d+$/.test(x.key)||typeof x.title!=='string')return null;
+  function text(v){return typeof v==='string'?v.slice(0,300):'';}
+  function pic(v){var m=/(?:^https:\/\/|\/mx\/)((?:e-)?cdns?-images\.dzcdn\.net\/[\w\/.-]+)$/.exec(text(v));return m?mx('https://'+m[1]):'';}
+  return {key:x.key,title:text(x.title),artist:text(x.artist),artistId:+x.artistId||undefined,artistPic:pic(x.artistPic),
+    album:text(x.album),art:pic(x.art),artBig:pic(x.artBig),duration:+x.duration||0};
+}
+/* adds to what's here and takes nothing away: a playlist that's already here gets the songs it doesn't have */
+function importLists(text){
+  var file,songs=0,n=0;try{file=JSON.parse(text);}catch(e){}
+  if(!file||!file.potassiumPlaylists||!Array.isArray(file.lists)){toast('That file isn’t a Potassium playlist export.');return;}
+  file.lists.forEach(function(l){
+    if(!l||typeof l.id!=='string'||!Array.isArray(l.tracks))return;
+    var to=listOf(l.id),isNew=!to;
+    if(isNew)lists.push(to={id:l.id.slice(0,40),name:String(l.name||'Playlist').slice(0,100),tracks:[],used:+l.used||0});
+    var keys=new Set(to.tracks.map(function(t){return t.key;})),before=songs;
+    l.tracks.map(songFrom).forEach(function(t){if(t&&!keys.has(t.key)){keys.add(t.key);to.tracks.push(t);songs++;}});
+    if(isNew||songs>before)n++;
+  });
+  if(listsChanged())toast(n?'Imported '+(songs===1?'1 song':songs+' songs')+' into '+(n===1?'1 playlist.':n+' playlists.'):'You already have everything in that file.');
+}
+function pickImport(){
+  var i=el('input');i.type='file';i.accept='.json,application/json';
+  i.addEventListener('change',function(){if(i.files[0])i.files[0].text().then(importLists,function(){toast('Couldn’t read that file.');});});
+  i.click();
 }
 /* like Spotify's: the first press likes the song, the next one picks playlists */
 function addButton(t){
@@ -2835,11 +2869,13 @@ function rows(p){
   return g;
 }
 function grid(cards,line){var g=el('div','mu-cards'+(line?' line':''));cards.forEach(function(c){g.append(c);});return g;}
+function action(text,label,fn){var b=button('mu-all',label,'',fn);b.textContent=text;return b;}
 function section(title,content,o){
   o=o||{};var s=el('section','mu-sec'),h=el('div','mu-sec-h'),d=el('div');
   if(o.over)d.append(el('small','',o.over));
   d.append(el('h3','',title));h.append(d);
-  if(o.all){var b=el('button','mu-all','Show all');b.type='button';b.setAttribute('aria-label','Show all: '+title);b.addEventListener('click',o.all);h.append(b);}
+  if(o.all)h.append(action('Show all','Show all: '+title,o.all));
+  if(o.actions)h.append.apply(h,o.actions);
   s.append(h,content);body.append(s);
 }
 function openPage(p){pages.push(p);render();}
@@ -2889,7 +2925,7 @@ function renderHome(){
   body.append(chips);
   var top={id:'charts',name:'Today’s top songs',kind:'Charts',tracks:charts||[]},mine=lists.map(pageOf),
       off=msg('Couldn’t load this right now. Try searching instead.'),wait=msg('Loading…');
-  if(chip==='Playlists'){section('Your playlists',grid(mine.map(pageCard).concat(newCard())));return;}
+  if(chip==='Playlists'){section('Your playlists',grid(mine.map(pageCard).concat(newCard())),{actions:[action('Export','Export playlists',exportLists),action('Import','Import playlists',pickImport)]});return;}
   if(chip==='Mixes'){section(personal?'Your top mixes':'Top mixes',mixes===null?wait:mixes.length?grid(mixes.map(pageCard)):off);return;}
   if(chip==='Charts'){section(top.name,charts===null?wait:charts.length?rows(top):off);return;}
   /* the four playlists used last (all of them are on the left); mixes fill up the row */
