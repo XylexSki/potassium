@@ -6,10 +6,10 @@
   --accent: var(--text); --accent-ink: var(--bg);
   color-scheme: dark;
 }
-/* The launcher follows the theme picked on the home page (all but these three come with their colours, see __setTheme there); the loading screen, drawn over game art, stays dark. .account is the sign-in dialog over the home page. */
-:root[data-theme="paper"]:has(.launcher, .account) { --bg: #f6f4ef; --panel: #ffffff; --panel2: #ece9e1; --line: #d9d4c8; --text: #23201a; --muted: #6f6a5e; --accent: #1f6f5c; --accent-ink: #ffffff; color-scheme: light; }
-:root[data-theme="dusk"]:has(.launcher, .account) { --bg: #1c1530; --panel: #261d42; --panel2: #31265a; --line: #443673; --text: #efe9ff; --muted: #a597cf; --accent: #ff7ab8; --accent-ink: #2a0818; }
-:root[data-theme="terminal"]:has(.launcher, .account) { --bg: #0b120d; --panel: #111c14; --panel2: #18271c; --line: #254030; --text: #d8f5df; --muted: #7fa38a; --accent: #5df08a; --accent-ink: #04140a; }
+/* The theme picked on Potassium's page. All but these three come with their colours, see __setTheme there. */
+:root[data-theme="paper"] { --bg: #f6f4ef; --panel: #ffffff; --panel2: #ece9e1; --line: #d9d4c8; --text: #23201a; --muted: #6f6a5e; --accent: #1f6f5c; --accent-ink: #ffffff; color-scheme: light; }
+:root[data-theme="dusk"] { --bg: #1c1530; --panel: #261d42; --panel2: #31265a; --line: #443673; --text: #efe9ff; --muted: #a597cf; --accent: #ff7ab8; --accent-ink: #2a0818; }
+:root[data-theme="terminal"] { --bg: #0b120d; --panel: #111c14; --panel2: #18271c; --line: #254030; --text: #d8f5df; --muted: #7fa38a; --accent: #5df08a; --accent-ink: #04140a; }
 /* Same scrollbars as the home page. Setting scrollbar-width or scrollbar-color anywhere brings Chrome's own bar back. */
 ::-webkit-scrollbar { width: 12px; height: 12px; }
 ::-webkit-scrollbar-button { display: none; }
@@ -39,9 +39,9 @@ svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; s
 #loading-overlay.loading-exiting { opacity: 0; pointer-events: none; }
 #loading-background-image {
   position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
-  opacity: 0; filter: blur(28px) brightness(0.35) saturate(1.2); transform: scale(1.15); transition: opacity 0.6s;
+  opacity: 0; filter: blur(28px) saturate(1.2); transform: scale(1.15); transition: opacity 0.6s;
 }
-#loading-background-image[src] { opacity: 1; }
+#loading-background-image[src] { opacity: 0.25; }
 .loading-card { position: relative; display: grid; justify-items: center; gap: 6px; width: min(90vw, 420px); text-align: center; }
 #loading-icon-shell {
   width: 156px; height: 156px; margin-bottom: 14px; border-radius: 26px; overflow: hidden;
@@ -57,7 +57,7 @@ svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; s
 }
 #loading-experience-creator::before { content: "By "; }
 #loading-verified-badge[hidden], #loading-experience-creator[hidden] { display: none; }
-#status { min-height: 1.4em; margin-top: 12px; color: #c9c9cd; font-size: 14px; white-space: pre-line; }
+#status { min-height: 1.4em; margin-top: 12px; font-size: 14px; white-space: pre-line; }
 /* Indeterminate progress bar under the status line. */
 .loading-card::after {
   content: ""; width: 180px; height: 4px; margin-top: 10px; border-radius: 4px;
@@ -75,7 +75,6 @@ svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; s
 }
 .loading-error-panel[hidden] { display: none; }
 #loading-error-title { font-size: 21px; font-weight: 800; letter-spacing: -0.01em; }
-#loading-error-message { color: #c9c9cd; }
 #loading-error-code:empty { display: none; }
 #loading-error-code {
   justify-self: center; padding: 3px 10px; border-radius: 8px; background: var(--panel2); color: var(--muted); font: 12px var(--mono);
@@ -86,7 +85,7 @@ svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; s
 #loading-error-leave { width: 100%; margin-top: 4px; }
 #loading-cancel {
   position: absolute; top: 18px; right: 18px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
-  border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 50%; background: rgba(22, 22, 23, 0.72); backdrop-filter: blur(10px);
+  border: 1px solid var(--line); border-radius: 50%; background: var(--panel);
   color: var(--text); cursor: pointer; transition: background 0.2s, color 0.2s, transform 0.2s;
 }
 #loading-cancel svg { width: 20px; height: 20px; }
@@ -113,6 +112,8 @@ svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; s
   position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 16px;
   background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(6px);
 }
+/* over the empty loading screen: the theme's own colour */
+#loading-overlay:not([hidden]) ~ .session { background: color-mix(in srgb, var(--bg) 75%, transparent); }
 .session form {
   display: grid; gap: 12px; width: min(100%, 440px); max-height: 100%; overflow: auto; padding: 26px;
   border: 1px solid var(--line); border-radius: 18px; background: var(--panel); box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.9);
@@ -120,12 +121,14 @@ svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; s
 .session h1 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
 .session p { color: var(--muted); font-size: 14px; }
 .session p b { color: var(--text); }
-.session label { margin-top: 4px; font-weight: 600; }
-.session .tag { display: inline-block; padding: 1px 9px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-size: 12px; }
+.session .field { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; }
+.session label { font-weight: 600; }
+.session .tag { padding: 2px 9px; border-radius: 99px; background: var(--panel2); font-size: 12px; font-weight: 600; }
 .session input {
   width: 100%; height: 42px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px;
   background: var(--bg); color: var(--text); font: inherit; transition: border-color 0.2s;
 }
+.session input::placeholder { color: var(--muted); }
 .session input:focus { outline: 0; border-color: var(--muted); }
 .session input[aria-invalid="true"] { border-color: #ff6b6b; }
 .session .error { color: var(--code3, #ff8a8a); }
@@ -138,7 +141,6 @@ svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; s
 .session .or { display: flex; align-items: center; gap: 10px; margin-top: 4px; color: var(--muted); font-size: 13px; }
 .session .or::before, .session .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .session .hint { margin-top: -4px; font-size: 13px; }
-.session code { padding: 1px 6px; border-radius: 6px; background: var(--panel2); font: 12px var(--mono); }
 
 /* over the home page, which dims itself */
 html:has(.account), .account, .account .session { background: none; backdrop-filter: none; }

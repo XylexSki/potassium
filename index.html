@@ -807,6 +807,7 @@ body:has(#view-chat:not([hidden])) footer{display:none}
 @media(max-width:760px){.rbl-title{font-size:26px}.rbl-search{order:3;width:100%}.rbl-hero{min-height:0;align-items:flex-end}.rbl-art{width:100%;opacity:.4;-webkit-mask-image:linear-gradient(to top,transparent 10%,#000 70%);mask-image:linear-gradient(to top,transparent 10%,#000 70%)}.rbl-hero-text{padding:26px 22px}.rbl-tiles{grid-auto-columns:142px;gap:14px}}
 @media(prefers-reduced-motion:reduce){.rbl-ghost{animation:none}}
 </style>
+<link rel="stylesheet" href="/blox/gingerbread.css">
 <script>
 /* Themes, by group. The originals are in the style sheet. Each other one is its name, background, text, accent, second
    colour and, if its background fades, what it fades to; the rest is mixed from those (themes.test.mjs checks they're readable). */
@@ -864,7 +865,7 @@ window.__THEMES={
     'Cassette,2a211c,f6e7d0,ef8354,7fc8bd','VHS,121018,ece7f2,ff5e5b,4dd8e6','Disco,1b0d2b,fdeaff,ff5fd2,ffe156,3d1a78',
     'Chalkboard,1f3a30,f2f5ee,f7e08a,f2a9b8','Typewriter,f0ebdd,2a2722,7a2e1f,3f5c4c','Sepia,f4e8d0,4a3620,8a4b12,56642a'],
   'Holidays and moods':[
-    'Halloween,140b05,ffeeda,ff7518,b98aff,3a1440','Christmas,0b2416,f5fff6,ff5a5a,ffd75e','Candy Cane,fff5f5,3d1216,c8102e,1c7a3e',
+    'Gingerbread,58351d,fff3e0,ffb454,a8e09a,5f2218','Halloween,140b05,ffeeda,ff7518,b98aff,3a1440','Christmas,0b2416,f5fff6,ff5a5a,ffd75e','Candy Cane,fff5f5,3d1216,c8102e,1c7a3e',
     'New Year,0b0c16,fbf3dc,f5c542,9ecbff,2c2650','Valentine,2b0a18,ffe8ef,ff5c8d,ffb3c6,6a1638','Lucky Clover,07240f,e8ffea,3ddc6a,f0d264',
     'Easter,f4f0ff,2e2748,7a4bc8,2d6f60,ffeef5','Festival of Lights,0b1d4a,eaf1ff,ffd97a,9cc4ff','Fireworks,0b0b1f,f4f1ff,ffd23f,ff6b9a,3c1450',
     'Fireside,1b0f0b,ffeadb,ff8243,f7c873,4a1c10','Carnival,24103a,fff1fa,ffd23f,3ddcff','Rainy Day,1e2730,dfe8ee,8fb8cf,d8b98f,34434f'],
@@ -1744,7 +1745,7 @@ function lpStart(p,tok,directErr){
   }).then(function(c){
     if(tok!==chooseToken||!lpOn)return;
     var page=lpPlugin();if(!page)throw new Error('plugin');
-    var U=window.$scramjetUtils||{},f=null,sets=[function(){return [page,new U.HttpCachePlugin()];},function(){return [page];}];
+    var f=null,sets=[function(){return [page,window.__cachePlugin()];},function(){return [page];}];
     for(var i=0;i<sets.length&&!f;i++){try{f=c.createFrame(lpFrameEl,{plugins:sets[i]()});}catch(e){}}
     if(!f)throw new Error('frame');
     lpFrame=f;
@@ -2145,13 +2146,40 @@ function identityPlugin(){
   }
   return new IdentityPlugin();
 }
+/* Scramjet's cache rebuilds every page it could keep as a browser Response, which drops the cookies the
+   site sent with it. Used for the Browser and for Lumin through this server */
+window.__cachePlugin=function(){
+  class CachePlugin extends window.$scramjetUtils.HttpCachePlugin{
+    tap(hook,run){
+      if(hook!==this.frame.fetchHandler.hooks.fetch.preresponse)return super.tap(hook,run);
+      super.tap(hook,function(ctx,props){
+        var sent=props.response,cookies=sent.rawHeaders.filter(function(h){return /^set-cookie$/i.test(h[0]);});
+        return run(ctx,props).then(function(){
+          if(props.response!==sent)props.response.rawHeaders=props.response.rawHeaders.concat(cookies);
+        });
+      });
+    }
+  }
+  return new CachePlugin();
+};
+/* A cookie a page's script sets has to go out with its next request, so requests wait until it's in the jar */
+function cookiesFirst(c){
+  var load=c.loadSavedCookies,saved=Promise.resolve();
+  function next(){}
+  c.loadSavedCookies=function(setting){
+    if(!setting)return saved.then(function(){return load.call(c);});
+    var p=load.call(c,true);
+    saved=p.then(next).then(next); /* the jar is changed right after p */
+    return p;
+  };
+}
 function ensureController(){
   if(controllerP)return controllerP;
   controllerP=loadScript('/bootstrap-init.js').then(function(){
     if(typeof window.initBootstrap!=='function')throw new Error('missing');
     return window.initBootstrap();
   }).then(function(c){
-    theController=c;
+    theController=c;cookiesFirst(c);
     /* until the service worker knows this page, it lets the first proxied address through to the server ("Cannot GET") */
     return Promise.all([applyTransport(c),c.wait()]).then(function(){return c;});
   }).catch(function(e){controllerP=null;throw e;});
@@ -2163,8 +2191,8 @@ function makeFrame(c,tab){
   var U=window.$scramjetUtils||{},cb=function(u){onUrl(tab,u);},who=null;
   try{who=identityPlugin();}catch(e){who=null;}
   var lead=who?[who]:[],tries=[
-    function(){return lead.concat([new U.HttpCachePlugin(),new U.UrlWatcherPlugin(cb)]);},
-    function(){return lead.concat([new U.HttpCachePlugin()]);},
+    function(){return lead.concat([window.__cachePlugin(),new U.UrlWatcherPlugin(cb)]);},
+    function(){return lead.concat([window.__cachePlugin()]);},
     function(){return lead;},
     function(){return [];}
   ],f=null;

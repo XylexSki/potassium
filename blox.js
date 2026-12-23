@@ -19,7 +19,7 @@ import { Readable } from "node:stream";
 
 export const BLOX_PREFIX = "/blox/";
 
-const PAGE_FILES = new Set(["index.html", "account.html", "host.js", "host.css", "signin.js", "backend.js", "roblox.js", "sw.js"]);
+const PAGE_FILES = new Set(["index.html", "account.html", "host.js", "host.css", "gingerbread.css", "signin.js", "backend.js", "roblox.js", "sw.js"]);
 const MIME_TYPES = {
   ".css": "text/css; charset=utf-8",
   ".html": "text/html; charset=utf-8",

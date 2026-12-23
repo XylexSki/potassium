@@ -18,14 +18,14 @@ export function askForSession(expired) {
     shade.innerHTML = `
       <form novalidate aria-labelledby="session-title">
         <h1 id="session-title"></h1>
-        <label for="session-cookie">Paste your <code>.ROBLOSECURITY</code> cookie <span class="tag">Recommended</span></label>
-        <input id="session-cookie" type="password" autocomplete="off" spellcheck="false" aria-describedby="session-hint session-error">
+        <div class="field"><label for="session-cookie">.ROBLOSECURITY cookie</label><span class="tag" id="session-tag">Recommended</span></div>
+        <input id="session-cookie" type="password" autocomplete="off" spellcheck="false" placeholder="Paste it here" aria-describedby="session-tag session-hint session-error">
         <p class="hint" id="session-hint">It stays in this browser and is sent only to Roblox, encrypted end to end. Anyone who has it can use your account, so never share it.</p>
         <p class="error" id="session-error" role="alert"></p>
         <button type="submit">Sign in</button>
         <div class="or"><span>or</span></div>
         <button type="button" class="email secondary">Sign in with an email code</button>
-        <p class="hint">This opens Roblox's sign-in page in a new Potassium tab: enter your username, then choose <b>Email me a one-time code</b>. This page continues by itself once you're signed in.</p>
+        <p class="hint">Opens Roblox's sign-in page in a new Potassium tab. Enter your username, then choose <b>Email me a one-time code</b>. If Roblox's human check won't let you through, log in with another device there, or use the cookie.</p>
         <p class="waiting" role="status" hidden></p>
         <div class="actions">
           <button type="button" class="secondary back">Back</button>
