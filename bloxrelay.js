@@ -301,7 +301,8 @@ export async function handleRelayStatus(req, res, next) {
       highPortGetsOut(),
       egressAddresses(),
     ]);
-    status = { at: Date.now(), body: { library: lib, udp, quic, libraryQuic, highPortUdp, egress } };
+    // youtube: this version's Wisp server carries YouTube, for the Music tab (older home relays don't).
+    status = { at: Date.now(), body: { library: lib, udp, quic, libraryQuic, highPortUdp, egress, youtube: true } };
   }
   // Read from other Potassium sites' Settings too; it holds nothing private.
   res.set({ "cache-control": "no-store", "access-control-allow-origin": "*" }).json(status.body);

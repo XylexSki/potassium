@@ -671,6 +671,20 @@ if(window.__noMotion)document.documentElement.classList.add('no-motion');
 window.__relayServer=function(){
   try{var rs=localStorage.getItem('potassium.robloxRelayServer')||'',m=/\/relay-via\/([^\/]+)$/.exec(rs);return m?'https://'+m[1]:rs;}catch(e){return '';}
 };
+/* How this device gets to it: straight, or through this site's server (/relay-via/<host>) on networks that
+   block its own address (viaSite: go that way at once). Status null: it isn't a Potassium relay. */
+window.__relayReach=function(server,viaSite){
+  function ask(base,via){
+    return fetch(base+'/blox-relay/status',{cache:'no-store',signal:AbortSignal.timeout(12000)}).then(function(r){
+      if(r.status===502)throw new Error('unreachable');
+      return r.ok?r.json().catch(function(){return null;}):null;
+    }).then(function(s){return{base:base,via:via,status:s};});
+  }
+  return (viaSite?Promise.reject():ask(server,false)).catch(function(){
+    if(!/^https?:$/.test(location.protocol))throw new Error('unreachable');
+    return ask(location.origin+'/relay-via/'+new URL(server).host,true);
+  });
+};
 window.__ENGINES=[
   {id:'duckduckgo',name:'DuckDuckGo',url:'https://duckduckgo.com/?q=%s'},
   {id:'google',name:'Google',url:'https://www.google.com/search?q=%s'},
@@ -1013,7 +1027,7 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
     </div>
     <div class="st-panel" id="st-roblox" role="tabpanel" hidden>
       <div class="st-row st-stack">
-        <div><b>Relay server <span class="st-tag">Experimental</span></b><p>Where Roblox sign-in, joining and gameplay go through. Leave it empty to use the site you’re on.</p></div>
+        <div><b>Relay server <span class="st-tag">Experimental</span></b><p>Where Roblox sign-in, joining, gameplay and music go through. Leave it empty to use the site you’re on.</p></div>
         <div class="st-wisp">
           <input type="text" id="st-rbrelay" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="https://relay.example.com" aria-label="Roblox relay server address">
           <button type="button" class="btn ghost" id="st-rbrelay-test">Test</button>
@@ -2183,15 +2197,7 @@ function relayServerOf(v){
     return (u.protocol==='https:'||local)&&!u.username&&!u.password?u.origin:null;
   }catch(e){return null;}
 }
-/* Can this device reach it: straight, or else through this site's server (/relay-via/<host>), for
-   networks that block the relay's own address? Its status, then a WebSocket to its relay. */
-function viaBase(server){return location.origin+'/relay-via/'+new URL(server).host;}
-function statusOf(base){
-  return fetch(base+'/blox-relay/status',{cache:'no-store'}).then(function(r){
-    if(r.status===502)throw new Error('unreachable');
-    return r.ok?r.json().catch(function(){return null;}):null;
-  });
-}
+/* Can this device reach it: its status, then a WebSocket to its relay */
 function relayOpens(base){
   return new Promise(function(res){
     var done=false,ws;
@@ -2201,15 +2207,12 @@ function relayOpens(base){
   });
 }
 function relayRoute(server){
-  return statusOf(server).then(function(s){return{via:false,status:s};},function(){
-    if(!/^https?:$/.test(location.protocol))throw new Error('unreachable');
-    return statusOf(viaBase(server)).then(function(s){return{via:true,status:s};});
-  }).then(function(r){
+  return window.__relayReach(server).then(function(r){
     if(!r.status)return['none','That address isn’t a Potassium relay. Check it, and update Potassium on that server.',r.via];
     if(!r.status.library)return['none','The relay’s WebTransport library didn’t install there. Run npm install again on that computer.',r.via];
     if(!r.status.udp||r.status.quic===false||r.status.highPortUdp===false)return['none','That server’s network blocks the UDP traffic Roblox’s game servers need.',r.via];
-    return relayOpens(r.via?viaBase(server):server).then(function(ok){
-      return ok?['ok',r.via?'It works through this site (this network blocks its own address).':'It works from here.',r.via]
+    return relayOpens(r.base).then(function(ok){
+      return ok?['ok',r.via?'It works through this site (this network blocks its own address).':'It works from here.',r.via,r.status.youtube?'':' Update Potassium on that server to use it for music too.']
                :['none','Its status answered but its relay didn’t. Update Potassium on that server.',r.via];
     });
   },function(){return['none','Couldn’t reach that server, even through this site. Check the address and that it’s still running.',false];});
@@ -2218,18 +2221,18 @@ document.getElementById('st-rbrelay-test').addEventListener('click',function(){
   var server=relayServerOf(rsIn.value.trim());
   if(!server){rsSay('none','Enter the server’s https:// address.');return;}
   rsSay('none','Checking…');
-  relayRoute(server).then(function(v){rsSay(v[0],v[1]+(v[0]==='ok'?' Press Save to use it.':''));});
+  relayRoute(server).then(function(v){rsSay(v[0],v[1]+(v[0]==='ok'?v[3]+' Press Save to use it.':''));});
 });
 /* Save remembers the route that works from here: straight, or through this site */
 document.getElementById('st-rbrelay-save').addEventListener('click',function(){
   var v=rsIn.value.trim();
-  if(!v){store('potassium.robloxRelayServer',null);store('potassium.robloxRelayVia',null);rsSay('none','Games use this site’s own server.');return;}
+  if(!v){store('potassium.robloxRelayServer',null);store('potassium.robloxRelayVia',null);window.dispatchEvent(new Event('potassium:relay'));rsSay('none','Games and music use this site’s own server.');return;}
   var server=relayServerOf(v);
   if(!server){rsSay('none','Enter the server’s https:// address.');return;}
   rsIn.value=server;rsSay('none','Checking…');
   relayRoute(server).then(function(r){
-    store('potassium.robloxRelayServer',server);store('potassium.robloxRelayVia',r[2]?'1':null);
-    rsSay(r[0],r[0]==='ok'?'Saved. Games go through '+server+(r[2]?' by way of this site':'')+' from the next join.':'Saved, but: '+r[1]);
+    store('potassium.robloxRelayServer',server);store('potassium.robloxRelayVia',r[2]?'1':null);window.dispatchEvent(new Event('potassium:relay'));
+    rsSay(r[0],r[0]==='ok'?'Saved. Games'+(r[3]?'':' and music')+' go through '+server+(r[2]?' by way of this site':'')+' from the next join'+(r[3]?'.'+r[3]:' or song.'):'Saved, but: '+r[1]);
   });
 });
 inp.value=store('potassium.wisp')||'';
@@ -2615,11 +2618,12 @@ function run(v){
    Browser tab, through Potassium's server, so songs play where YouTube is blocked, and kept out of sight
    (.mu-video). Loaded that way it counts as part of this site, so its controls are used directly.
    YouTube turns away some hosting companies' servers, Render's among them ("Sign in to confirm you're not a
-   bot"). Then its player connects from this browser instead, which works wherever YouTube isn't blocked, and
-   the server is tried again 12 hours later or with another Wisp server. `audio` wraps either player in the
+   bot"). So the relay server in Settings > Roblox, a home connection, goes first when there is one. Without it
+   the player connects from this browser instead, which works wherever YouTube isn't blocked, and this site's
+   server is tried again 12 hours later or with another Wisp server. `audio` wraps either player in the
    few <audio> properties and events the code below uses. */
 var audio=(function(){
-  var a=new EventTarget(),p=null,ready=null,ids=[],song=null,want=false,switching=false,tok=0,stall=0,failing=0,volume=1,muted=false,AWAY='potassium.youtubeTurnedAway';
+  var a=new EventTarget(),p=null,ready=null,ids=[],song=null,want=false,switching=false,tok=0,stall=0,failing=0,volume=1,muted=false,relay=null,relayRefused='',relayWhy='',AWAY='potassium.youtubeTurnedAway';
   function turnedAway(){return Date.now()-store(AWAY)<432e5;}
   function fatal(t){return Object.assign(new Error(t),{fatal:true});}
   function fire(n){a.dispatchEvent(new Event(n));}
@@ -2641,11 +2645,24 @@ var audio=(function(){
     }
     return new SitePlugin();
   }
+  /* The relay server's address, when one is set and answers, and carries YouTube */
+  function findRelay(){
+    var server=window.__relayServer();relayWhy='';
+    if(!server||server===relayRefused)return Promise.resolve(null);
+    return window.__relayReach(server,store('potassium.robloxRelayVia')).then(function(r){
+      if(r.status&&r.status.youtube)return r.base;
+      relayWhy='Your relay server needs updating to play music';return null;
+    },function(){relayWhy='Your relay server isn’t answering';return null;});
+  }
+  function throughServer(){return !!relay||!turnedAway();}
   function proxied(ok,no){
-    window.__potassiumScramjet().then(function(c){
+    /* the Browser tab's libcurl keeps one Wisp server for the whole page, so the relay gets epoxy */
+    Promise.all([window.__potassiumScramjet(),relay&&import('/blox/epoxy.mjs')]).then(function(r){
       var f=document.createElement('iframe');f.title='YouTube player';f.allow='autoplay';
       video.replaceChildren(f);
-      c.createFrame(f,{plugins:[siteName()]}).go('https://www.youtube.com/embed/?enablejsapi=1&playsinline=1&rel=0&hl=en');
+      var frame=r[0].createFrame(f,{plugins:[siteName()]});
+      if(relay)frame.fetchHandler.client.transport=new r[1].default({wisp:relay.replace(/^http/,'ws')+'/wisp/'});
+      frame.go('https://www.youtube.com/embed/?enablejsapi=1&playsinline=1&rel=0&hl=en');
       var wait=setInterval(function(){
         var m=null;try{m=f.contentDocument.getElementById('movie_player');}catch(e){}
         if(m&&m.loadVideoById){clearInterval(wait);p=m;m.addEventListener('onStateChange',state);m.addEventListener('onError',fail);apply();ok();}
@@ -2665,15 +2682,21 @@ var audio=(function(){
     document.head.appendChild(s);
   }
   function player(){
-    return ready=ready||new Promise(function(ok,no){
-      setTimeout(no,turnedAway()?15000:30000);
-      (turnedAway()?direct:proxied)(ok,no);
+    return ready=ready||findRelay().then(function(base){
+      relay=base;
+      return new Promise(function(ok,no){
+        setTimeout(no,throughServer()?30000:15000);
+        (throughServer()?proxied:direct)(ok,no);
+      });
     }).catch(function(){
       ready=null;
-      throw fatal(turnedAway()?'YouTube is turning away Potassium’s server, and this network blocks YouTube itself.':'YouTube’s player didn’t load through Potassium’s server. Press play to try again.');
+      throw fatal(throughServer()?'YouTube’s player didn’t load through '+(relay?'your relay':'Potassium’s')+' server. Press play to try again.'
+        :(relayWhy||'YouTube is turning away Potassium’s server')+', and this network blocks YouTube itself.');
     });
   }
   window.addEventListener('potassium:wisp',function(){store(AWAY,0);ready=null;});
+  window.addEventListener('potassium:proxy',function(){ready=null;}); /* it gave every frame the new transport */
+  window.addEventListener('potassium:relay',function(){relayRefused='';ready=null;});
   function lookup(t){
     return fetch(location.origin+'/mx/yt?q='+encodeURIComponent(t.artist+' '+t.title)+'&d='+Math.round(t.duration||0))
       .then(function(r){return r.json().catch(function(){return {};}).then(function(j){
@@ -2683,12 +2706,12 @@ var audio=(function(){
   }
   function cue(id){
     clearTimeout(stall);
-    if(want){p.loadVideoById(id);if(!turnedAway())stall=setTimeout(stuck,30000);}else p.cueVideoById(id);
+    if(want){p.loadVideoById(id);if(throughServer())stall=setTimeout(stuck,30000);}else p.cueVideoById(id);
   }
   function giveUp(e){want=false;a.error=e;fire('pause');fire('error');}
   function stuck(){
     if(p.classList.contains('ad-showing')){stall=setTimeout(stuck,5000);return;} /* an ad comes first */
-    if(want&&switching){p.stopVideo();giveUp(fatal('This song is taking too long to load. Press play to try again.'));}
+    if(want&&switching){p.stopVideo();ready=null;giveUp(fatal('This song is taking too long to load. Press play to try again.'));}
   }
   function state(s){
     /* nobody sees the picture, so the smallest one: a third of the data, the same sound */
@@ -2704,7 +2727,8 @@ var audio=(function(){
     if(a.error)return;
     var r=has('getPlayerResponse')&&p.getPlayerResponse();
     if(r&&r.playabilityStatus&&/not a bot/i.test(r.playabilityStatus.reason)){
-      store(AWAY,Date.now());p=ready=null;a.open(song,want);return;
+      if(relay)relayRefused=window.__relayServer();else store(AWAY,Date.now());
+      p=ready=null;a.open(song,want);return;
     }
     if(ids.length){cue(ids.shift());return;} /* some videos can't be played outside YouTube: try the next match */
     giveUp(new Error('YouTube won’t play this song here.'));

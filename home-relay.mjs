@@ -1,8 +1,9 @@
 // Potassium home relay: run this on a computer at home (npm run home) so Roblox sees a home
 // connection instead of a data centre, whose addresses Roblox's game servers can ignore.
-// It serves only what the Roblox page needs: Wisp (/wisp/) for sign-in and joining, limited
-// to Roblox's sites, and the gameplay relay (/blox-relay). Join and gameplay then both leave
-// from this computer. It opens a free https tunnel and prints the address to paste into
+// It serves only what the Roblox page and the Music tab need: Wisp (/wisp/), limited to
+// Roblox's sites and YouTube's player, and the gameplay relay (/blox-relay). Join and gameplay
+// then both leave from this computer, and YouTube, which turns away data centres too, sees a
+// home connection. It opens a free https tunnel and prints the address to paste into
 // Potassium → Settings → Roblox → Relay server, on any Potassium site.
 //
 // PORT (default 8787) is the local port. TUNNEL picks the tunnel: cloudflared (used when
@@ -19,10 +20,10 @@ const PORT = Number(process.env.PORT) || 8787;
 // home network). TUNNEL=none listens everywhere, for a route you set up yourself.
 const LOCAL = "127.0.0.1";
 const HOST = process.env.TUNNEL === "none" ? undefined : LOCAL;
-// Roblox's sites on 443 only, so the tunnel address can't be used to reach anything else
+// Roblox's sites, YouTube's player and its video servers, on 443 only, so the tunnel address can't be used to reach anything else
 // through this connection.
 Object.assign(wisp.options, {
-  hostname_whitelist: [/(^|\.)roblox\.com$/i, /(^|\.)rbxcdn\.com$/i],
+  hostname_whitelist: [/(^|\.)roblox\.com$/i, /(^|\.)rbxcdn\.com$/i, /^www\.youtube\.com$/i, /(^|\.)googlevideo\.com$/i],
   port_whitelist: [443],
   allow_udp_streams: false,
   allow_direct_ip: false,
@@ -69,8 +70,8 @@ Home relay address:
   ${address}
 
 Paste it into Potassium → Settings → Roblox → Relay server, then press Test.
-Keep this window open (and the computer awake) while you play; Ctrl+C stops it.
-Anyone with the address can send Roblox traffic through your home connection, so keep it to yourself.
+Keep this window open (and the computer awake) while you play or listen; Ctrl+C stops it.
+Anyone with the address can send Roblox and YouTube traffic through your home connection, so keep it to yourself.
 `);
 }
 
