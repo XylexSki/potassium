@@ -6,10 +6,10 @@
   --accent: var(--text); --accent-ink: var(--bg);
   color-scheme: dark;
 }
-/* The launcher follows the theme picked on the home page; the loading screen, drawn over game art, stays dark. */
-:root[data-theme="paper"]:has(.launcher) { --bg: #f6f4ef; --panel: #ffffff; --panel2: #ece9e1; --line: #d9d4c8; --text: #23201a; --muted: #6f6a5e; --accent: #1f6f5c; --accent-ink: #ffffff; color-scheme: light; }
-:root[data-theme="dusk"]:has(.launcher) { --bg: #1c1530; --panel: #261d42; --panel2: #31265a; --line: #443673; --text: #efe9ff; --muted: #a597cf; --accent: #ff7ab8; --accent-ink: #2a0818; }
-:root[data-theme="terminal"]:has(.launcher) { --bg: #0b120d; --panel: #111c14; --panel2: #18271c; --line: #254030; --text: #d8f5df; --muted: #7fa38a; --accent: #5df08a; --accent-ink: #04140a; }
+/* The launcher follows the theme picked on the home page; the loading screen, drawn over game art, stays dark. .account is the sign-in dialog over the home page. */
+:root[data-theme="paper"]:has(.launcher, .account) { --bg: #f6f4ef; --panel: #ffffff; --panel2: #ece9e1; --line: #d9d4c8; --text: #23201a; --muted: #6f6a5e; --accent: #1f6f5c; --accent-ink: #ffffff; color-scheme: light; }
+:root[data-theme="dusk"]:has(.launcher, .account) { --bg: #1c1530; --panel: #261d42; --panel2: #31265a; --line: #443673; --text: #efe9ff; --muted: #a597cf; --accent: #ff7ab8; --accent-ink: #2a0818; }
+:root[data-theme="terminal"]:has(.launcher, .account) { --bg: #0b120d; --panel: #111c14; --panel2: #18271c; --line: #254030; --text: #d8f5df; --muted: #7fa38a; --accent: #5df08a; --accent-ink: #04140a; }
 /* Same scrollbars as the home page. Setting scrollbar-width or scrollbar-color anywhere brings Chrome's own bar back. */
 ::-webkit-scrollbar { width: 12px; height: 12px; }
 ::-webkit-scrollbar-button { display: none; }
@@ -120,22 +120,30 @@ svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; s
 .session h1 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
 .session p { color: var(--muted); font-size: 14px; }
 .session p b { color: var(--text); }
+.session label { margin-top: 4px; font-weight: 600; }
+.session .tag { display: inline-block; padding: 1px 9px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-size: 12px; }
 .session input {
   width: 100%; height: 42px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px;
   background: var(--bg); color: var(--text); font: inherit; transition: border-color 0.2s;
 }
 .session input:focus { outline: 0; border-color: var(--muted); }
 .session input[aria-invalid="true"] { border-color: #ff6b6b; }
-.session .error { min-height: 1.2em; color: #ff8a8a; }
+.session .error { color: #ff8a8a; }
+.session .error:empty { display: none; }
 [data-theme="paper"] .session .error { color: #b4432f; }
 .session .actions { display: flex; gap: 8px; justify-content: flex-end; }
-.session button.email { width: 100%; height: 44px; }
+.session button.email, .session button[type="submit"] { width: 100%; height: 44px; }
 .session .waiting { padding-left: 10px; border-left: 2px solid var(--line); color: var(--text); font-size: 14px; }
 .session .waiting[hidden] { display: none; }
 .session .or { display: flex; align-items: center; gap: 10px; margin-top: 4px; color: var(--muted); font-size: 13px; }
 .session .or::before, .session .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .session .hint { margin-top: -4px; font-size: 13px; }
 .session code { padding: 1px 6px; border-radius: 6px; background: var(--panel2); font: 12px var(--mono); }
+
+/* over the home page, which dims itself */
+html:has(.account), .account, .account .session { background: none; backdrop-filter: none; }
+.account .checking { position: fixed; inset: 0; display: grid; place-items: center; color: #f5f5f5; }
+.account:has(.session) .checking { display: none; }
 
 /* ---- Launcher: no place to join yet ---- */
 #loading-overlay[hidden], body:has(.launcher) #canvas { display: none; }

@@ -29,7 +29,7 @@ const get = (path, options) => fetch(`http://127.0.0.1:${port}${path}`, { redire
 const relay = (address) => Buffer.from(address).toString("base64url");
 
 test("the page and its scripts are served cross-origin isolated", async () => {
-  for (const name of ["", "index.html", "account.html", "host.js", "backend.js", "roblox.js", "host.css", "sw.js", "epoxy.mjs", "engine/version.json"]) {
+  for (const name of ["", "index.html", "account.html", "host.js", "signin.js", "backend.js", "roblox.js", "host.css", "sw.js", "epoxy.mjs", "engine/version.json"]) {
     const res = await get(`/blox/${name}`);
     assert.equal(res.status, 200, name);
     assert.equal(res.headers.get("cross-origin-opener-policy"), "same-origin", name);

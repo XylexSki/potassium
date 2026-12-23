@@ -4,9 +4,8 @@
 //
 // ?placeId=<id> joins that experience (&gameInstanceId=<job id> one server of
 // it); without a place the page is a launcher.
-import { DIRECT_ONLY, ENGINE_BASE, RELAY_NAME, ROOT, checkSession, loadPicture, onNote, proxySession, robloxJson, savedSession, savedUser, transport, trySession } from "./backend.js";
-
-const SESSION_PREFIX = "_|WARNING:-DO-NOT-SHARE-THIS.";
+import { ensureSession } from "./signin.js";
+import { DIRECT_ONLY, ENGINE_BASE, RELAY_NAME, ROOT, checkSession, loadPicture, onNote, robloxJson, savedSession, savedUser, transport } from "./backend.js";
 
 // Potassium: Settings > Roblox memory limit. The engine runs on one fixed-size shared
 // WebAssembly memory (about 2 GB by default); a smaller one caps how much it can use.
@@ -59,130 +58,6 @@ function note(text) {
   document.getElementById("loading-error-leave").before(p);
 }
 onNote(note);
-
-// ---- Session ------------------------------------------------------------------
-
-// Joining needs a signed-in account (gamejoin answers 524 "Not authorized"
-// otherwise), so this runs before the engine starts and only then.
-// Potassium: the email one-time code sign-in happens on Roblox's real sign-in page,
-// opened in Potassium's Browser tab (a Scramjet proxy on this origin). Its cookie
-// jar is shared with this page (proxySession), so this dialog watches for the
-// sign-in and carries on by itself once Roblox accepts it.
-const POTASSIUM_LOGIN = `/?browse=${encodeURIComponent("https://www.roblox.com/login")}#b`;
-
-// Resolves to the user once signed in; null if closed from the launcher's Sign in button.
-function askForSession(expired) {
-  return new Promise((resolve) => {
-    const shade = document.createElement("div");
-    shade.className = "session";
-    shade.innerHTML = `
-      <form novalidate aria-labelledby="session-title">
-        <h1 id="session-title"></h1>
-        <p>Sign in with a code sent to your email. This opens Roblox's sign-in page in a new Potassium tab: enter your username, then choose <b>Email me a one-time code</b>. This page continues by itself once you're signed in.</p>
-        <button type="button" class="email">Sign in with an email code</button>
-        <p class="waiting" role="status" hidden></p>
-        <div class="or"><span>or paste your <code>.ROBLOSECURITY</code> cookie</span></div>
-        <input name="cookie" type="password" autocomplete="off" spellcheck="false" aria-label=".ROBLOSECURITY cookie" aria-describedby="session-error">
-        <p class="hint">It stays in this browser and is sent only to Roblox, encrypted end to end.</p>
-        <p class="error" id="session-error" role="alert"></p>
-        <div class="actions">
-          <button type="button" class="secondary">Back</button>
-          <button type="submit">Sign in</button>
-        </div>
-      </form>`;
-    const form = shade.querySelector("form");
-    const input = form.querySelector("input");
-    const error = form.querySelector(".error");
-    const waiting = form.querySelector(".waiting");
-    const email = form.querySelector("button.email");
-    const back = form.querySelector("button.secondary");
-    const submit = form.querySelector('button[type="submit"]');
-    form.querySelector("h1").textContent = expired ? "Your Roblox session expired" : "Sign in to Roblox";
-    let done = false;
-    let watcher = null;
-    const tried = new Set();
-    const finish = (user) => {
-      if (done) return;
-      done = true;
-      clearInterval(watcher);
-      shade.remove();
-      resolve(user);
-    };
-    const fail = (text) => {
-      error.textContent = text;
-      input.setAttribute("aria-invalid", "true");
-      input.focus();
-    };
-    input.addEventListener("input", () => {
-      error.textContent = "";
-      input.removeAttribute("aria-invalid");
-    });
-    // On the launcher Back just closes the dialog; while joining it leaves the game.
-    back.addEventListener("click", () => (document.querySelector(".launcher") ? finish(null) : location.assign(ROOT.href)));
-
-    // Watches the Browser tab's cookie jar for a new Roblox sign-in.
-    let checking = false;
-    async function lookForSignIn() {
-      if (done || checking) return;
-      checking = true;
-      let value = null;
-      try {
-        value = await proxySession();
-        if (!value || tried.has(value)) return;
-        tried.add(value);
-        waiting.textContent = "Found your sign-in. Checking it with Roblox…";
-        const user = await trySession(value, false);
-        if (user) return finish(user);
-        waiting.textContent = "That sign-in didn't work. Try signing in again in the Potassium tab.";
-      } catch (err) {
-        // A network hiccup: let the next check try the same sign-in again.
-        if (value) tried.delete(value);
-        waiting.textContent = `Couldn't reach Roblox: ${err.message || err}`;
-      } finally {
-        checking = false;
-      }
-    }
-    email.addEventListener("click", () => {
-      const tab = window.open(POTASSIUM_LOGIN, "_blank");
-      waiting.hidden = false;
-      waiting.textContent = tab
-        ? "Waiting for you to sign in in the Potassium tab…"
-        : "Your browser blocked the new tab. Allow pop-ups for this site, then try again.";
-      if (!watcher) watcher = setInterval(lookForSignIn, 2500);
-    });
-    // Coming back to this tab checks right away.
-    document.addEventListener("visibilitychange", () => {
-      if (!document.hidden && watcher) lookForSignIn();
-    });
-
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const pasted = input.value.trim().replace(/^\.ROBLOSECURITY=/, "");
-      if (pasted && !pasted.startsWith(SESSION_PREFIX)) return fail("That isn't a .ROBLOSECURITY value.");
-      const value = pasted || (await proxySession());
-      if (!value) return fail("Press “Sign in with an email code” above, or paste your .ROBLOSECURITY.");
-      submit.disabled = true;
-      let user = null;
-      try {
-        user = await trySession(value, Boolean(pasted));
-      } catch (err) {
-        submit.disabled = false;
-        return fail(`Couldn't reach Roblox: ${err.message || err}`);
-      }
-      submit.disabled = false;
-      if (!user) return fail(pasted ? "Roblox rejected that session." : "Your sign-in in the Potassium Browser has expired. Sign in again with an email code.");
-      finish(user);
-    });
-    document.body.append(shade);
-    email.focus();
-  });
-}
-
-// The signed-in user, asking for a sign-in when there's none here yet.
-async function ensureSession() {
-  const expired = savedSession() !== null;
-  return (await checkSession()) ?? askForSession(expired);
-}
 
 // ---- Launcher -----------------------------------------------------------------
 
@@ -478,7 +353,8 @@ function showLauncher() {
   // Signed in or out in another tab.
   addEventListener("storage", (event) => (event.key === null || event.key.startsWith("blox.")) && showUser());
   showUser();
-  const checked = account(checkSession);
+  // ?signin: Sign in pressed on a Potassium page that keeps its own storage (index.html).
+  const checked = account(new URLSearchParams(location.search).has("signin") ? ensureSession : checkSession);
 
   function placeholders() {
     rows.setAttribute("aria-busy", "true");
@@ -614,7 +490,8 @@ async function boot() {
       : `Gameplay route: through ${RELAY_NAME ? `your relay server (${RELAY_NAME})` : "Potassium's relay"}, then straight to Roblox if the relay doesn't connect.`,
   );
   say("Checking your Roblox session…");
-  await ensureSession();
+  // Joining needs a signed-in account (gamejoin answers 524 "Not authorized" otherwise).
+  if (!(await ensureSession())) return location.assign(ROOT.href);
   say("Starting…");
   await chooseRenderer();
   // What Roblox's WasmLoader.js leaves behind for WasmPlayer.js. channel null

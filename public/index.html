@@ -27,7 +27,7 @@ html{scroll-behavior:smooth}
 ::-webkit-scrollbar-thumb:active{background-color:var(--accent)}
 @supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--muted) 50%,transparent) transparent}}
 /* the page behind the lyrics or a popup stays put, so there's never a second scrollbar */
-html:has(#mu-lyrics:not([hidden])),html:has(.rbw:not([hidden])){overflow:hidden}
+html:has(#mu-lyrics:not([hidden])),html:has(.rbw:not([hidden])),html:has(.rbl-signin[open]){overflow:hidden}
 html:has(#rbw:not([hidden])){scrollbar-gutter:stable}
 /* a frame keeps its page's own colours instead of taking the theme's dark mode */
 iframe{color-scheme:light}
@@ -772,6 +772,10 @@ body:has(#view-chat:not([hidden])) footer{display:none}
 .rbl-hero h3{font:700 clamp(26px,3.2vw,34px)/1.15 var(--sans);letter-spacing:-.02em;margin-bottom:12px}
 .rbl-lede{color:var(--muted);font-size:15px}
 .rbl-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:24px}
+/* the sign-in dialog, a page of its own: with the same colour scheme as this one it can be see-through */
+.rbl-signin{width:100%;height:100%;max-width:none;max-height:none;padding:0;border:0;background:none;overflow:hidden}
+.rbl-signin::backdrop{background:rgba(0,0,0,.6);backdrop-filter:blur(4px)}
+.rbl-signin iframe{display:block;width:100%;height:100%;border:0;color-scheme:inherit}
 .rbl-help{padding:18px 22px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
 .rbl-help[hidden]{display:none}
 .rbl-help p{color:var(--muted);font-size:14px;max-width:62em}
@@ -1087,7 +1091,7 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
     <div class="rbl-hero-text">
       <p class="rbl-kicker" id="rbl-kicker" hidden></p>
       <h3 id="rbl-hero-title">Play Roblox right here</h3>
-      <p class="rbl-lede"><span id="rbl-first">Sign in with a code Roblox emails you, then press</span> any experience to play. Games open in their own tab and run on this computer.</p>
+      <p class="rbl-lede"><span id="rbl-first">Sign in, then press</span> any experience to play. Games open in their own tab and run on this computer.</p>
       <div class="rbl-actions">
         <button type="button" class="rbl-btn" data-signin><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/></svg>Sign in</button>
         <button type="button" class="rbl-btn ghost" id="rbl-how" aria-expanded="false" aria-controls="rbl-help"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>How it works</button>
@@ -1095,8 +1099,8 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
     </div>
   </section>
   <div class="rbl-help" id="rbl-help" hidden>
-    <p><b>Sign in</b> opens Roblox’s sign-in page in a new Potassium tab. Enter your username, choose “Email me a one-time code”, and you’re set: every game you open after that uses this sign-in. If you pick a game first, it asks you then.</p>
-    <p>If you get a puzzle check, its audio option tends to work best. For two-step verification, pick “More options”, then “Email”. You can also paste your <code>.ROBLOSECURITY</code> cookie on the game page instead; it stays in this browser and is only sent to Roblox, but anyone who gets it can use your account, so only do this on your own device.</p>
+    <p><b>Sign in</b> takes your <code>.ROBLOSECURITY</code> cookie, which is the recommended way. It stays in this browser and is only sent to Roblox, but anyone who gets it can use your account, so never share it and only do this on your own device. If you pick a game first, it asks you then.</p>
+    <p>You can use an email code instead: that opens Roblox’s sign-in page in a new Potassium tab, where you enter your username and choose “Email me a one-time code”. If you get a puzzle check, its audio option tends to work best. For two-step verification, pick “More options”, then “Email”.</p>
     <p>Games open in a new tab, because Roblox’s engine needs a page of its own. Gameplay goes through the site’s server first and tries a direct connection only if that fails. If games stop with error 279, Roblox may be ignoring this site’s server: set a relay server, such as a computer at home, in Settings › Roblox.</p>
     <p>Using an unofficial client may get a warning on your Roblox account.</p>
   </div>
@@ -2463,15 +2467,10 @@ function go(raw){
 function whenReady(fn){(ready===null?check():Promise.resolve(ready)).then(function(ok){if(ok)fn();});}
 form.addEventListener('submit',function(e){e.preventDefault();var v=input.value;whenReady(function(){go(v);input.value='';});});
 
-/* Sign in: Roblox's sign-in page in a new top-level Potassium tab, whose storage the game
-   pages share (an embedded Potassium, as in a cloak, keeps a separate one) */
-var LOGIN='/?browse='+encodeURIComponent('https://www.roblox.com/login')+'#b';
-document.querySelectorAll('#view-roblox [data-signin]').forEach(function(b){
-  b.addEventListener('click',function(){whenReady(function(){newTab(LOGIN);});});
-});
 /* Who's signed in to Roblox. The game pages save the account's public name and picture here next to its
    session. To pick up a sign-in made in the Browser tab, or show one that ended, /blox/account.html asks
-   Roblox, out of sight: when the tab is opened, and while signed out also on coming back to this page. */
+   Roblox, out of sight: when the tab is opened, and while signed out also on coming back to this page.
+   Sign in shows that same page over this one, with the game pages' sign-in dialog. */
 var signIns=document.querySelectorAll('#view-roblox [data-signin]'),userLink=document.getElementById('rbl-user'),first=document.getElementById('rbl-first'),
     probe=null,known=false;
 function savedUser(){
@@ -2483,7 +2482,7 @@ function savedUser(){
 function showUser(){
   var u=savedUser();
   signIns.forEach(function(b){b.hidden=!!u;});userLink.hidden=!u;
-  first.textContent=u?'You’re signed in, so press':'Sign in with a code Roblox emails you, then press';
+  first.textContent=u?'You’re signed in, so press':'Sign in, then press';
   if(!u)return;
   var face=userLink.querySelector('.rbl-face');face.textContent=Array.from(u.displayName)[0];
   if(u.picture){var img=el('img');img.alt='';img.onerror=function(){img.remove();};img.src=u.picture;face.append(img);}
@@ -2492,15 +2491,26 @@ function showUser(){
   userLink.title='Signed in to Roblox as '+(u.name||u.displayName)+'. Sign out in Settings.';
 }
 function checkUser(){
-  if(view.hidden)return;
+  if(view.hidden)return stopProbe();
   showUser();
   if(probe||known&&savedUser()||!/^https?:$/.test(location.protocol))return;
-  probe=el('iframe');probe.hidden=true;probe.title='Roblox account';probe.src=gamePage('account.html');
-  document.body.append(probe);
+  ask('');
+}
+function stopProbe(){if(probe)probe.parentNode.remove();probe=null;}
+function ask(search){ /* in a dialog, which stays closed unless it's to sign in */
+  stopProbe();
+  var box=el('dialog','rbl-signin');probe=el('iframe');probe.title='Roblox account';probe.src=gamePage('account.html',search);
+  box.addEventListener('cancel',stopProbe);box.append(probe);document.body.append(box);
+  if(search)box.showModal();
 }
 window.addEventListener('message',function(e){
   if(!probe||e.source!==probe.contentWindow||!e.data||e.data.type!=='blox-account')return;
-  known=e.data.signedIn;probe.remove();probe=null;showUser();
+  known=e.data.signedIn;probe.parentNode.close();if(e.data.done)stopProbe();showUser();
+});
+/* embedded in another site's page (a cloak), this page's storage isn't the one the game pages use: sign in there */
+function embedded(){try{return !top.document;}catch(e){return true;}}
+signIns.forEach(function(b){
+  b.addEventListener('click',function(){whenReady(function(){if(embedded())open('signin=1');else ask('signin=1');});});
 });
 window.addEventListener('storage',function(e){if(e.key===null||/^blox\./.test(e.key))showUser();});
 window.addEventListener('focus',checkUser);

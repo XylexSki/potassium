@@ -1,17 +1,31 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Roblox account</title>
-<!-- Potassium's Roblox tab loads this out of sight to find out who's signed in. The answer is saved
-     as blox.user (backend.js), which the tab shows. The session itself stays in this browser. -->
+<link rel="stylesheet" href="host.css">
+<!-- Potassium's Roblox tab loads this out of sight to find out who's signed in, and with ?signin over
+     its page to sign in. The answer is saved as blox.user (backend.js), which the tab shows. The
+     session itself stays in this browser. -->
+<body class="account">
+<p class="checking" role="status">Checking your Roblox session…</p>
 <script type="module">
   import { checkSession, loadPicture } from "./backend.js";
+  import { askForSession, ensureSession } from "./signin.js";
+  const signin = new URLSearchParams(location.search).has("signin");
+  const tell = (done) => parent.postMessage({ type: "blox-account", signedIn: Boolean(user), done }, location.origin);
   let user = null;
   try {
-    user = await checkSession();
+    document.documentElement.dataset.theme = localStorage.getItem("potassium.theme") || "default";
+  } catch {}
+  try {
+    // With no answer about an older session, ask: the dialog says what's wrong when signing in fails too.
+    user = await (signin ? ensureSession().catch(() => askForSession(false)) : checkSession());
+    // The picture can follow after the dialog is gone.
+    tell(false);
     if (user) await loadPicture(user);
   } catch (error) {
     console.warn("[blox] couldn't check the Roblox account:", error);
   }
-  parent.postMessage({ type: "blox-account", signedIn: Boolean(user) }, location.origin);
+  tell(true);
 </script>
