@@ -425,7 +425,7 @@ html.no-motion *{transition:none!important;scroll-behavior:auto!important}
 .mu-card .mu-cv{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;background:var(--panel2);box-shadow:0 8px 24px -10px rgba(0,0,0,.6)}
 .mu-card img{width:100%;height:100%;object-fit:cover;display:block}
 .mu-card b{display:block;margin-top:10px;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mu-card span{display:block;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mu-card>span{display:block;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mu-fab{position:absolute;right:10px;bottom:10px;width:46px;height:46px;display:grid;place-items:center;border-radius:50%;background:var(--accent);color:var(--accent-ink);box-shadow:0 8px 18px -6px rgba(0,0,0,.6);opacity:0;transform:translateY(8px);transition:opacity .25s,transform .25s}
 .mu-card:hover .mu-fab,.mu-card:focus-visible .mu-fab,.mu-card.playing .mu-fab{opacity:1;transform:none}
 .mu-fab svg,.mu-play svg{width:20px;height:20px;fill:currentColor;stroke:none}
@@ -467,10 +467,9 @@ html.no-motion *{transition:none!important;scroll-behavior:auto!important}
 .mu-range::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;background:var(--text)}
 .mu-range:hover::-webkit-slider-thumb,.mu-range:focus-visible::-webkit-slider-thumb{opacity:1}
 .mu-vol{flex:0 1 110px}
-.mu.mu-on{padding-bottom:330px}
-.mu-video{position:fixed;right:18px;bottom:100px;z-index:21;width:356px;height:200px;border-radius:12px;overflow:hidden;background:#000;box-shadow:0 16px 40px -12px rgba(0,0,0,.8)}
-.mu-video[hidden]{display:none}
-.mu-video iframe{display:block;width:100%;height:100%;border:0}
+/* out of sight, not display:none: YouTube's player needs a size to play, and 200px is its smallest */
+.mu-video{position:fixed;right:0;bottom:0;opacity:0;pointer-events:none}
+.mu-video iframe{display:block;width:200px;height:200px;border:0}
 .mu-lyrics{position:fixed;top:65px;left:var(--side);right:0;bottom:88px;z-index:19;overflow:auto;padding:36px clamp(20px,6vw,90px) 40vh;background:linear-gradient(180deg,var(--panel2) 0,var(--bg) 70%)}
 .mu-lyrics[hidden]{display:none}
 .mu-ly-head b{display:block;font:700 20px var(--sans)}
@@ -492,8 +491,6 @@ html.no-motion *{transition:none!important;scroll-behavior:auto!important}
   .mu-mid{grid-column:1/-1;order:3}
   .mu-vol,#mu-mute{display:none}
   .mu-lyrics{bottom:130px}
-  .mu.mu-on{padding-bottom:400px}
-  .mu-video{right:12px;bottom:160px;width:calc(100vw - var(--side) - 24px);max-width:356px}
 }
 /* ---- Chat tab ---- */
 /* fills the page below the header; the footer steps aside while it's open */
@@ -839,7 +836,7 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
   <div class="mu-ly-head"><b id="mu-ly-title"></b><span id="mu-ly-artist"></span></div>
   <div class="mu-ly-lines" id="mu-ly-lines"></div>
 </div>
-<div class="mu-video" id="mu-video" hidden><div id="mu-yt"></div></div>
+<div class="mu-video" id="mu-video" inert></div>
 <div class="mu-bar" id="mu-bar" hidden>
   <div class="mu-now">
     <img id="mu-art" alt="">
@@ -1885,7 +1882,11 @@ function ensureController(){
   controllerP=loadScript('/bootstrap-init.js').then(function(){
     if(typeof window.initBootstrap!=='function')throw new Error('missing');
     return window.initBootstrap();
-  }).then(function(c){theController=c;return applyTransport(c).then(function(){return c;});}).catch(function(e){controllerP=null;throw e;});
+  }).then(function(c){
+    theController=c;
+    /* until the service worker knows this page, it lets the first proxied address through to the server ("Cannot GET") */
+    return Promise.all([applyTransport(c),c.wait()]).then(function(){return c;});
+  }).catch(function(e){controllerP=null;throw e;});
   return controllerP;
 }
 window.addEventListener('potassium:wisp',function(){applyTransport(theController);});
@@ -2444,14 +2445,15 @@ onView();
 <script>
 /* ---- Music tab ----
    Catalog: Deezer (search, charts, artists). Songs: played in full by YouTube's own player. Lyrics: LRCLIB.
-   Catalog and lyrics go through Potassium's server (/mx/) when the site runs on it, so they still load where
-   those services are blocked; the server also finds each song's YouTube video (see mx.js). */
+   All of it goes through Potassium's server when the site runs on it, so music still plays where those services
+   are blocked: catalog, lyrics and each song's YouTube video by /mx/ (see mx.js), the player by the Browser
+   tab's proxy. */
 (function(){
 var $=function(id){return document.getElementById(id);};
 var view=$('view-music'),form=$('mu-form'),q=$('mu-q'),body=$('mu-body'),
     bar=$('mu-bar'),art=$('mu-art'),tEl=$('mu-t'),aEl=$('mu-a'),playBtn=$('mu-play'),seek=$('mu-seek'),
     curEl=$('mu-cur'),durEl=$('mu-dur'),vol=$('mu-vol'),muteBtn=$('mu-mute'),lyBtn=$('mu-ly-btn'),
-    lyBox=$('mu-lyrics'),lyLines=$('mu-ly-lines'),lyTitle=$('mu-ly-title'),lyArtist=$('mu-ly-artist'),video=$('mu-video'),page=$('mu');
+    lyBox=$('mu-lyrics'),lyLines=$('mu-ly-lines'),lyTitle=$('mu-ly-title'),lyArtist=$('mu-ly-artist'),video=$('mu-video');
 var reduced=window.__reduced,APP='potassium';
 var ICON={
   play:'<svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"/></svg>',
@@ -2608,27 +2610,46 @@ function run(v){
 }
 
 /* ---- player ---- */
-/* YouTube's own player plays each song: full length, free, no account. YouTube requires its player to stay
-   on screen, so the video sits above the player bar while a song is loaded, and music stops when you leave
-   the tab. `audio` wraps it in the few <audio> properties and events the code below uses. */
+/* YouTube's own player plays each song: full length, free, no account. Its page is loaded like one in the
+   Browser tab, through Potassium's server, so songs play where YouTube is blocked, and kept out of sight
+   (.mu-video). Loaded that way it counts as part of this site, so its controls are used directly. `audio`
+   wraps them in the few <audio> properties and events the code below uses. */
 var audio=(function(){
-  var a=new EventTarget(),p=null,ready=null,ids=[],want=false,switching=false,tok=0,volume=1,muted=false;
-  var blocked=Object.assign(new Error('YouTube’s player didn’t load. It may be blocked on this network.'),{fatal:true});
+  var a=new EventTarget(),p=null,ready=null,ids=[],want=false,switching=false,tok=0,stall=0,volume=1,muted=false;
+  function fatal(t){return Object.assign(new Error(t),{fatal:true});}
   function fire(n){a.dispatchEvent(new Event(n));}
   function has(f){return !!p&&typeof p[f]==='function';}
   function apply(){if(has('setVolume')){p.setVolume(Math.round(volume*100));if(muted)p.mute();else p.unMute();}}
+  /* YouTube's player only works when it's told which site it's on (error 153 otherwise) */
+  function siteName(){
+    class SitePlugin extends window.$scramjetController.ManagedPlugin{
+      constructor(){super('potassium-youtube-site',[]);}
+      install(frame){
+        super.install(frame);
+        var hooks=(frame.fetchHandler&&frame.fetchHandler.hooks)||frame.hooks;
+        this.tap(hooks.fetch.request,function(ctx,props){
+          if(ctx.parsed.url.pathname==='/embed/')props.init.headers=props.init.headers.concat([['Referer',location.origin+'/']]);
+        });
+        /* the cover YouTube gives the system's media controls is the one thing the browser would fetch from YouTube itself */
+        this.tap(frame.hooks.init.post,function(ctx){delete ctx.window.Navigator.prototype.mediaSession;});
+      }
+    }
+    return new SitePlugin();
+  }
   function player(){
-    if(ready)return ready;
-    return ready=new Promise(function(ok,no){
-      var t=setTimeout(function(){no(blocked);},20000);
-      window.onYouTubeIframeAPIReady=function(){
-        p=new YT.Player('mu-yt',{width:'100%',height:'100%',playerVars:{playsinline:1,rel:0,origin:location.origin},
-          events:{onReady:function(){clearTimeout(t);apply();ok();},onStateChange:state,onError:fail}});
-      };
-      var s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';
-      s.onerror=function(){clearTimeout(t);no(blocked);};
-      document.head.appendChild(s);
-    });
+    return ready=ready||new Promise(function(ok,no){
+      setTimeout(no,30000);
+      window.__potassiumScramjet().then(function(c){
+        var f=document.createElement('iframe');f.title='YouTube player';f.allow='autoplay';
+        video.replaceChildren(f);
+        c.createFrame(f,{plugins:[siteName()]}).go('https://www.youtube.com/embed/?enablejsapi=1&playsinline=1&rel=0&hl=en');
+        var wait=setInterval(function(){
+          var m=null;try{m=f.contentDocument.getElementById('movie_player');}catch(e){}
+          if(m&&m.loadVideoById){clearInterval(wait);p=m;m.addEventListener('onStateChange',state);m.addEventListener('onError',fail);apply();ok();}
+          else if(!f.isConnected)clearInterval(wait);
+        },100);
+      }).catch(no);
+    }).catch(function(){ready=null;throw fatal('YouTube’s player didn’t load through Potassium’s server. Press play to try again.');});
   }
   function lookup(t){
     return fetch(location.origin+'/mx/yt?q='+encodeURIComponent(t.artist+' '+t.title)+'&d='+Math.round(t.duration||0))
@@ -2637,9 +2658,18 @@ var audio=(function(){
         throw Object.assign(new Error(j.error||'Couldn’t find this song on YouTube.'),{fatal:r.status>=500});
       });});
   }
-  function cue(id){if(want)p.loadVideoById(id);else p.cueVideoById(id);}
-  function state(e){
-    var s=e.data;
+  function cue(id){
+    clearTimeout(stall);
+    if(want){p.loadVideoById(id);stall=setTimeout(stuck,30000);}else p.cueVideoById(id);
+  }
+  function giveUp(e){want=false;a.error=e;fire('pause');fire('error');}
+  function stuck(){
+    if(p.classList.contains('ad-showing')){stall=setTimeout(stuck,5000);return;} /* an ad comes first */
+    if(want&&switching){p.stopVideo();giveUp(fatal('This song is taking too long to load. Press play to try again.'));}
+  }
+  function state(s){
+    /* nobody sees the picture, so the smallest one: a third of the data, the same sound */
+    if(s===3&&has('setPlaybackQualityRange'))p.setPlaybackQualityRange('tiny','tiny');
     if(s===1){switching=false;if(!want){want=true;fire('play');}fire('playing');fire('loadedmetadata');}
     else if(switching)return; /* the previous song pausing or ending while the next one loads */
     else if(s===2&&want){want=false;fire('pause');}
@@ -2647,17 +2677,20 @@ var audio=(function(){
   }
   function fail(){
     if(a.error)return; /* YouTube can report one failure more than once */
+    var why=video.firstChild.contentDocument.querySelector('.ytp-error-content-wrap-reason');
+    if(why&&/not a bot/i.test(why.textContent)){giveUp(fatal('YouTube is turning away Potassium’s server right now.'));return;}
     if(ids.length){cue(ids.shift());return;} /* some videos can't be played outside YouTube: try the next match */
-    want=false;a.error=new Error('YouTube won’t play this song here.');fire('pause');fire('error');
+    giveUp(new Error('YouTube won’t play this song here.'));
   }
   a.open=function(t,autoplay){
     var my=++tok;
+    clearTimeout(stall);
     if(has('pauseVideo'))p.pauseVideo();
     switching=true;want=!!autoplay;a.error=null;ids=[];
     Promise.all([lookup(t),player()]).then(function(r){
       if(my!==tok)return;
       ids=r[0].slice();cue(ids.shift());
-    }).catch(function(e){if(my!==tok)return;want=false;a.error=e;fire('pause');fire('error');});
+    }).catch(function(e){if(my===tok)giveUp(e);});
   };
   a.play=function(){want=true;if(has('playVideo'))p.playVideo();fire('play');return Promise.resolve();};
   a.pause=function(){want=false;if(has('pauseVideo'))p.pauseVideo();fire('pause');};
@@ -2693,7 +2726,7 @@ function load(t,autoplay){
 }
 function next(){if(!queue.length)return;index=(index+1)%queue.length;load(queue[index],true);}
 function prev(){if(!queue.length)return;if(audio.currentTime>3){audio.currentTime=0;return;}index=(index-1+queue.length)%queue.length;load(queue[index],true);}
-playBtn.addEventListener('click',function(){if(!track)return;if(audio.paused)audio.play().catch(function(){});else audio.pause();});
+playBtn.addEventListener('click',function(){if(!track)return;if(audio.error)load(track,true);else if(audio.paused)audio.play().catch(function(){});else audio.pause();});
 $('mu-next').addEventListener('click',next);
 $('mu-prev').addEventListener('click',prev);
 audio.addEventListener('play',setPlayIcon);audio.addEventListener('pause',setPlayIcon);
@@ -2790,7 +2823,7 @@ lyBtn.addEventListener('click',function(){
 });
 
 /* ---- showing and hiding with the tab ---- */
-function showBar(){bar.hidden=view.hidden||!track;video.hidden=bar.hidden;page.classList.toggle('mu-on',!bar.hidden);if(bar.hidden)lyBox.hidden=true;}
+function showBar(){bar.hidden=view.hidden||!track;if(bar.hidden)lyBox.hidden=true;}
 function onView(){
   showBar();
   if(view.hidden){lyBox.hidden=true;lyBtn.setAttribute('aria-pressed','false');if(!audio.paused)audio.pause();return;}

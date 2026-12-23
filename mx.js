@@ -4,9 +4,11 @@
 //   /mx/<host>/<path>     only the catalog and lyrics hosts listed below
 //   /mx/yt?q=<artist song>&d=<seconds>
 //                         the song's YouTube videos, best match first, for YouTube's own player.
-//                         Found with YouTube's Data API: set YOUTUBE_API_KEY on the server.
-//                         Google's free quota is 10,000 units a day and a lookup costs 101,
-//                         so about 100 different songs a day; each answer is kept in memory.
+//                         Found with YouTube's Data API: set YOUTUBE_API_KEY on the server, and
+//                         YOUTUBE_API_KEY_1, YOUTUBE_API_KEY_2 and so on to add more. When one has
+//                         used up its day, the next takes over. Google's free quota is 10,000 units
+//                         a day per project and a lookup costs 101, so about 100 different songs a
+//                         day for each project; each answer is kept in memory.
 import { Readable } from "node:stream";
 
 export const MX_PREFIX = "/mx/";
@@ -60,37 +62,62 @@ export function bestFirst(ids, seconds, length) {
   return [...ids.filter(near), ...ids.filter((id) => !near(id))];
 }
 
+// The keys set on the server as [name, key]: YOUTUBE_API_KEY first, then the numbered ones in order.
+export function apiKeys(env = process.env) {
+  const number = (name) => Number(name.slice("YOUTUBE_API_KEY_".length));
+  return Object.entries(env)
+    .map(([name, key]) => [name, (key ?? "").trim()])
+    .filter(([name, key]) => /^YOUTUBE_API_KEY(_\d+)?$/.test(name) && key)
+    .sort(([a], [b]) => number(a) - number(b));
+}
+
+const usedUp = new Map(); // key -> the day its quota ran out
+// Quotas start again at midnight Pacific time.
+const quotaDay = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
+
+// One YouTube Data API request, with the first key that still works today.
+async function youtubeApi(path, query) {
+  let problem = null;
+  for (const [name, key] of apiKeys()) {
+    if (usedUp.get(key) === quotaDay()) continue;
+    const r = await fetch(`https://www.googleapis.com/youtube/v3/${path}?${new URLSearchParams({ ...query, key })}`);
+    const body = await r.json().catch(() => ({}));
+    if (r.ok) return body.items || [];
+    const message = body?.error?.message || `HTTP ${r.status}`;
+    const reason = body?.error?.errors?.[0]?.reason || "";
+    console.warn(`${name}: ${message}`);
+    if (/^(quota|dailyLimit)Exceeded$/.test(reason) || /per day/i.test(message)) usedUp.set(key, quotaDay());
+    // a wrong key, the API not turned on, or too many lookups this minute: worth a try with the next key
+    else problem ??= Object.assign(new Error(message), { reason });
+  }
+  throw problem ?? Object.assign(new Error("No quota left"), { reason: "quotaExceeded" });
+}
+
 const ytCache = new Map(); // "query|seconds" -> video ids
 async function youtube(res, params) {
   const send = (status, body) => {
     res.writeHead(status, { "content-type": "application/json", "cache-control": status === 200 ? "public, max-age=86400" : "no-store" });
     res.end(JSON.stringify(body));
   };
-  const key = process.env.YOUTUBE_API_KEY;
   const q = (params.get("q") || "").trim().slice(0, 200);
   const length = Math.round(Number(params.get("d")) || 0);
   if (!q) return send(400, { error: "No song given." });
-  if (!key) return send(503, { error: "Songs can't play yet: the site owner needs to add a YouTube API key." });
+  if (!apiKeys().length) return send(503, { error: "Songs can't play yet: the site owner needs to add a YouTube API key." });
   const cacheKey = `${q.toLowerCase()}|${length}`;
   if (ytCache.has(cacheKey)) return send(200, { ids: ytCache.get(cacheKey) });
-  const api = async (path, query) => {
-    const r = await fetch(`https://www.googleapis.com/youtube/v3/${path}?${new URLSearchParams({ ...query, key })}`);
-    const body = await r.json().catch(() => ({}));
-    if (!r.ok) throw Object.assign(new Error(body?.error?.message || `HTTP ${r.status}`), { reason: body?.error?.errors?.[0]?.reason || "" });
-    return body.items || [];
-  };
   try {
-    const found = await api("search", { part: "id", type: "video", videoEmbeddable: "true", videoSyndicated: "true", maxResults: "10", q });
+    const found = await youtubeApi("search", { part: "id", type: "video", videoEmbeddable: "true", videoSyndicated: "true", maxResults: "10", q });
     const ids = found.map((item) => item.id?.videoId).filter(Boolean);
     const seconds = new Map();
     if (ids.length && length) {
-      for (const v of await api("videos", { part: "contentDetails", id: ids.join(",") })) seconds.set(v.id, isoSeconds(v.contentDetails?.duration));
+      for (const v of await youtubeApi("videos", { part: "contentDetails", id: ids.join(",") })) seconds.set(v.id, isoSeconds(v.contentDetails?.duration));
     }
     const best = bestFirst(ids, seconds, length);
     ytCache.set(cacheKey, best);
     if (ytCache.size > 5000) ytCache.delete(ytCache.keys().next().value);
     return send(200, { ids: best });
   } catch (e) {
+    if (/^(user)?rateLimitExceeded$/i.test(e.reason)) return send(503, { error: "Too many new songs at once. Try again in a minute." });
     if (/quota|limitExceeded/i.test(e.reason)) return send(503, { error: "Today's free YouTube lookups are used up. Try again tomorrow." });
     // a wrong key or the API not turned on: YouTube's own words tell the owner what to fix
     if (e.reason !== undefined) return send(503, { error: `YouTube: ${e.message}` });

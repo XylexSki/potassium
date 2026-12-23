@@ -3,6 +3,10 @@ links:
 https://frchurch.org
 https://potassium-86vb.onrender.com
 
+## Music
+
+Songs play in YouTube's own player, loaded through this server like a page in the Browser tab. Finding a song's video needs a YouTube Data API key in the server's environment: `YOUTUBE_API_KEY`, and `YOUTUBE_API_KEY_1`, `YOUTUBE_API_KEY_2`, `YOUTUBE_API_KEY_3` and so on for more. When one has used up its day, the next takes over, until midnight Pacific time. Quota belongs to the Google Cloud project, not the key: two keys from one project share it.
+
 ## Roblox backend
 
 `/blox/` runs Roblox's own browser client. Its backend is built from [ytsodacan/webblox](https://github.com/ytsodacan/webblox) and [x8rr/webblox-built](https://github.com/x8rr/webblox-built):
