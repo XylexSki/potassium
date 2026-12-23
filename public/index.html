@@ -3359,13 +3359,13 @@ function showBar(){
   mu.classList.toggle('has-bar',!!track);
   np.hidden=!track||!npOpen;npBtn.setAttribute('aria-pressed',String(npOpen));
 }
-/* each time the tab is opened; only its button closes it */
+/* shown until its button, the only way to close it, has been pressed once in this browser */
 var noAds=$('mu-noads'),noAdsOk=$('mu-noads-ok'),wasHidden=true;
-noAdsOk.addEventListener('click',function(){window.__popup.hide(noAds);});
+noAdsOk.addEventListener('click',function(){store('potassium.musicNoAds','1');window.__popup.hide(noAds);});
 noAds.addEventListener('keydown',function(e){if(e.key==='Tab'){e.preventDefault();noAdsOk.focus();}});
 function onView(){
   showBar();
-  if(!view.hidden&&wasHidden)window.__popup.show(noAds,noAdsOk);
+  if(!view.hidden&&wasHidden&&!store('potassium.musicNoAds'))window.__popup.show(noAds,noAdsOk);
   if(view.hidden)noAds.hidden=true;
   wasHidden=view.hidden;
   if(view.hidden){menu.hidden=true;lyBox.hidden=true;lyBtn.setAttribute('aria-pressed','false');if(!audio.paused)audio.pause();return;}
