@@ -26,8 +26,8 @@ html{scroll-behavior:smooth}
 ::-webkit-scrollbar-thumb:hover{background-color:var(--muted)}
 ::-webkit-scrollbar-thumb:active{background-color:var(--accent)}
 @supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--muted) 50%,transparent) transparent}}
-/* the page behind the lyrics or the Roblox warning stays put, so there's never a second scrollbar */
-html:has(#mu-lyrics:not([hidden])),html:has(#rbw:not([hidden])){overflow:hidden}
+/* the page behind the lyrics or a popup stays put, so there's never a second scrollbar */
+html:has(#mu-lyrics:not([hidden])),html:has(.rbw:not([hidden])){overflow:hidden}
 html:has(#rbw:not([hidden])){scrollbar-gutter:stable}
 /* a frame keeps its page's own colours instead of taking the theme's dark mode */
 iframe{color-scheme:light}
@@ -131,11 +131,21 @@ main,footer{margin-left:var(--side)}
 .sidebar a{position:relative;z-index:1;transition:color .25s ease}
 .sidebar a:hover{background:transparent}
 .sidebar a[aria-current="page"]{background:transparent;box-shadow:none;color:var(--text)}
-.sb-ind{position:absolute;z-index:0;top:0;left:0;width:0;height:0;border-radius:10px;background:var(--panel2);pointer-events:none;opacity:0;transition:transform .38s cubic-bezier(.4,0,.2,1),height .38s cubic-bezier(.4,0,.2,1),width .38s cubic-bezier(.4,0,.2,1)}
+.sb-ind{position:absolute;z-index:0;top:0;left:12px;right:12px;height:0;border-radius:10px;background:var(--panel2);pointer-events:none;opacity:0;transition:transform .38s cubic-bezier(.4,0,.2,1),height .38s cubic-bezier(.4,0,.2,1)}
 .sb-ind::before{content:"";position:absolute;left:0;top:25%;bottom:25%;width:3px;border-radius:0 3px 3px 0;background:var(--accent)}
 .sb-ind.ready{opacity:1}
 .sb-ind.no-anim{transition:none}
 @media(prefers-reduced-motion:reduce){.sb-ind{transition:none}}
+/* only the icons while Music is open; they stay where they are, the names fade */
+@media(min-width:761px){
+  .sidebar{transition:width .28s cubic-bezier(.22,1,.36,1)}
+  .sidebar a span{white-space:nowrap;transition:opacity .2s ease}
+  html:has(#view-music:not([hidden])){--side:75px}
+  html:has(#view-music:not([hidden])) .sidebar a{overflow:hidden}
+  html:has(#view-music:not([hidden])) .sidebar a span{opacity:0}
+}
+@media(max-width:760px){.sb-ind{left:8px;right:8px}}
+@media(prefers-reduced-motion:reduce){.sidebar,.sidebar a span{transition:none}}
 
 /* ---- Games tab ---- */
 .gp{max-width:1400px;margin:0 auto;padding:22px 28px 64px}
@@ -397,6 +407,9 @@ html.no-motion *{transition:none!important;scroll-behavior:auto!important}
 .rbw-icon{width:44px;height:44px;display:grid;place-items:center;border-radius:12px;background:var(--panel2);border:1px solid var(--line);margin-bottom:14px}
 .rbw-icon svg{width:22px;height:22px;fill:none;stroke:#ffd24a;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .rbw-card h2{font:700 21px var(--sans);letter-spacing:-.01em;margin-bottom:12px}
+.mu-noads{width:auto;min-width:min(340px,100%);padding:34px;text-align:center}
+.mu-noads h2{font-size:28px;margin-bottom:24px}
+.mu-noads .btn{min-width:120px}
 .rbw-card p{color:var(--muted);font-size:15px;margin-top:10px}
 .rbw-card p b{color:var(--text)}
 .rbw-device{padding-left:12px;border-left:2px solid #ffd24a;color:var(--text)!important}
@@ -1217,6 +1230,12 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
     </div>
   </div>
 </div>
+<div class="rbw" id="mu-noads" hidden>
+  <div class="rbw-card mu-noads" role="alertdialog" aria-modal="true" aria-labelledby="mu-noads-t">
+    <h2 id="mu-noads-t">no ads 🥳</h2>
+    <button type="button" class="btn" id="mu-noads-ok">ok</button>
+  </div>
+</div>
 <div class="gp-player" id="gp-player" hidden role="dialog" aria-label="Game player">
   <iframe id="gp-p-frame" title="Game" allow="autoplay; fullscreen; pointer-lock; gamepad; clipboard-write; keyboard-map" allowfullscreen></iframe>
   <div class="gp-p-loading" id="gp-p-loading">Loading…</div>
@@ -1250,14 +1269,14 @@ function moveIndicator(name,instant){
   var a=tabs().find(function(t){return t.dataset.view===name;});
   if(!a||!ind)return;
   if(instant)ind.classList.add('no-anim');
-  ind.style.width=a.offsetWidth+'px';ind.style.height=a.offsetHeight+'px';
-  ind.style.transform='translate('+a.offsetLeft+'px,'+a.offsetTop+'px)';
+  ind.style.height=a.offsetHeight+'px';ind.style.transform='translateY('+a.offsetTop+'px)';
   ind.classList.add('ready');
   if(instant){void ind.offsetWidth;ind.classList.remove('no-anim');}
 }
 function mark(name){
   document.querySelectorAll('.sidebar a[data-view]').forEach(function(a){
     if(a.dataset.view===name)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
+    a.title=name==='music'?a.textContent:''; /* its name on hover, as only the icon shows */
   });
 }
 function show(name,instant){
@@ -2550,24 +2569,29 @@ function showWarn(){
   var mem=navigator.deviceMemory;
   if(mem&&mem<4){warnDevice.hidden=false;warnDevice.textContent='This device reports about '+mem+' GB of memory, so Roblox may not run well here.';}
   else warnDevice.hidden=true;
-  warnNever.checked=false;warn.hidden=false;
+  warnNever.checked=false;showPopup(warn,warnOk);
+}
+/* the Music tab's popup uses these two as well */
+function showPopup(box,ok){
+  box.hidden=false;
   if(!reduced.matches){
-    warn.animate([{opacity:0},{opacity:1}],{duration:200});
-    warn.firstElementChild.animate([{opacity:0,transform:'translateY(12px) scale(.98)'},{opacity:1,transform:'none'}],{duration:280,easing:'cubic-bezier(.22,1,.36,1)'});
+    box.animate([{opacity:0},{opacity:1}],{duration:200});
+    box.firstElementChild.animate([{opacity:0,transform:'translateY(12px) scale(.98)'},{opacity:1,transform:'none'}],{duration:280,easing:'cubic-bezier(.22,1,.36,1)'});
   }
-  setTimeout(function(){warnOk.focus();},30);
+  setTimeout(function(){ok.focus();},30);
 }
-function hideWarn(then){
-  function done(){warn.hidden=true;if(then)then();}
+function hidePopup(box,then){
+  function done(){box.hidden=true;if(then)then();}
   if(reduced.matches)return done();
-  warn.animate([{opacity:1},{opacity:0}],{duration:160,easing:'ease-in'}).onfinish=done;
+  box.animate([{opacity:1},{opacity:0}],{duration:160,easing:'ease-in'}).onfinish=done;
 }
+window.__popup={show:showPopup,hide:hidePopup};
 warnOk.addEventListener('click',function(){
   if(warnNever.checked)try{localStorage.setItem('potassium.robloxWarned','1');}catch(e){}
-  hideWarn(function(){input.focus();});
+  hidePopup(warn,function(){input.focus();});
 });
 function goBack(){
-  hideWarn(function(){var h=document.querySelector('.sidebar a[data-view="home"]');if(h)h.click();});
+  hidePopup(warn,function(){var h=document.querySelector('.sidebar a[data-view="home"]');if(h)h.click();});
 }
 warnBack.addEventListener('click',goBack);
 warn.addEventListener('keydown',function(e){
@@ -3325,8 +3349,15 @@ function showBar(){
   mu.classList.toggle('has-bar',!!track);
   np.hidden=!track||!npOpen;npBtn.setAttribute('aria-pressed',String(npOpen));
 }
+/* each time the tab is opened; only its button closes it */
+var noAds=$('mu-noads'),noAdsOk=$('mu-noads-ok'),wasHidden=true;
+noAdsOk.addEventListener('click',function(){window.__popup.hide(noAds);});
+noAds.addEventListener('keydown',function(e){if(e.key==='Tab'){e.preventDefault();noAdsOk.focus();}});
 function onView(){
   showBar();
+  if(!view.hidden&&wasHidden)window.__popup.show(noAds,noAdsOk);
+  if(view.hidden)noAds.hidden=true;
+  wasHidden=view.hidden;
   if(view.hidden){menu.hidden=true;lyBox.hidden=true;lyBtn.setAttribute('aria-pressed','false');if(!audio.paused)audio.pause();return;}
   if(!onView.started){onView.started=true;render();loadHome();}
 }
