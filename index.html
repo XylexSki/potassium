@@ -738,6 +738,10 @@ body:has(#view-chat:not([hidden])) footer{display:none}
 #st-ua-custom.on{border-color:var(--accent)}
 #view-cloud .rb-brand{margin:0}
 #cl-go:not([href]){opacity:.5;cursor:default;pointer-events:none}
+#view-cloud.framed .rb-home{min-height:0;flex-direction:row;flex-wrap:wrap;justify-content:space-between;text-align:left}
+#view-cloud.framed .rb-sub{display:none}
+#cl-frame{display:block;width:100%;height:max(420px,calc(100vh - 190px));margin-top:22px;border:1px solid var(--line);border-radius:14px;background:#0d0d0e}
+#cl-frame[hidden]{display:none}
 /* Roblox launcher */
 .rbl{display:flex;flex-direction:column;gap:24px}
 .rbl-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;position:static;background:none;backdrop-filter:none;border-bottom:0}
@@ -1166,6 +1170,7 @@ window.__defaultWisp=function(){return (location.protocol==='https:'?'wss://':'w
     <a class="btn btn-explore" id="cl-go">Open remote desktop</a>
     <p class="rb-status" id="cl-status" role="status"></p>
   </div>
+  <iframe id="cl-frame" title="Potassium Cloud" allow="fullscreen; gamepad; autoplay; keyboard-map; clipboard-read; clipboard-write" allowfullscreen hidden></iframe>
 </div>
 </div>
 <div class="view" id="view-roblox" hidden>
@@ -3636,16 +3641,22 @@ onView();
 </script>
 <script>
 /* ---- Cloud tab ----
-   CLOUD_URL is where "Open remote desktop" sends people: the remote-desktop site's address,
-   or a path on this server. Left empty, the button stays off and the page says Cloud isn't set up. */
+   CLOUD_URL is the remote-desktop site's address, or a path on this server. It opens inside the tab,
+   with a button to open it in a new tab. Left empty, the page says Cloud isn't set up.
+   The remote-desktop site must allow this site to frame it (Potassium Cloud: EMBED_ORIGINS). */
 (function(){
 var CLOUD_URL='';
-var go=document.getElementById('cl-go'),msg=document.getElementById('cl-status'),url=null;
+var view=document.getElementById('view-cloud'),frame=document.getElementById('cl-frame'),go=document.getElementById('cl-go'),msg=document.getElementById('cl-status'),url=null;
 try{url=CLOUD_URL&&new URL(CLOUD_URL,location.href);}catch(e){}
 if(!url||!/^https?:$/.test(url.protocol)){msg.textContent='Cloud isn’t set up on this site yet.';return;}
 go.href=url.href;
 // Another site opens in a new tab, like Potassium's other outside links.
 if(url.origin!==location.origin){go.target='_blank';go.rel='noopener noreferrer';}
+view.classList.add('framed');frame.hidden=false;go.textContent='Open in new tab';
+/* load the frame the first time the tab is opened */
+function onView(){if(!view.hidden&&!frame.getAttribute('src'))frame.src=url.href;}
+new MutationObserver(onView).observe(view,{attributes:true,attributeFilter:['hidden']});
+onView();
 })();
 </script>
 </body>
